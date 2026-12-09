@@ -1,0 +1,33 @@
+{
+  "name": "kubostay",
+  "version": "1.0.0",
+  "description": "KuboStay: cottage and room reservation system for Lingayen beach resorts (ELEC3 CS-22)",
+  "main": "src/server.js",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "prestart": "npm install",
+    "start": "node src/server.js",
+    "dev": "node --watch --env-file=.env src/server.js",
+    "test": "node --test",
+    "test:slop": "node --test ai-slop/compare.slop.js",
+    "seed": "node src/db/seed.js",
+    "build:css": "tailwindcss -i tailwind/input.css -o public/css/app.css --minify",
+    "watch:css": "tailwindcss -i tailwind/input.css -o public/css/app.css --watch"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "better-sqlite3": "^13.2.0",
+    "cookie-parser": "^1.4.7",
+    "express": "^5.3.0",
+    "helmet": "^8.3.1",
+    "jsonwebtoken": "^9.0.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "tailwindcss": "^4.3.5"
+  }
+}
