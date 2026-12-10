@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI slop vs engineered · KuboStay</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="min-h-screen">
+  <header id="site-header" class="sticky top-0 z-40 border-b border-sand-200 bg-white/95 backdrop-blur"></header>
+  <main class="mx-auto max-w-6xl px-4 py-8">
+    <h1 class="text-3xl font-semibold">AI slop vs. engineered</h1>
+    <p class="mt-2 max-w-prose text-slate-600">Left: the first version an AI generated from one short prompt, accepted without review (kept in <code>ai-slop/</code>, never deployed). Right: KuboStay as our group designed, reviewed and tested it. Both screenshots use the same screen sizes.</p>
+
+    <h2 class="mt-8 text-xl font-semibold">Main screen · desktop (1280 px)</h2>
+    <div class="mt-3 grid gap-4 md:grid-cols-2">
+      <figure class="card overflow-hidden"><img src="/img/compare/slop-desktop.jpg" alt="AI slop version: purple gradient hero saying Welcome to Paradise, a form and a dashboard with a fake 87% occupancy" class="w-full" loading="lazy"><figcaption class="p-3 text-sm"><b class="text-red-700">Before:</b> stock "Welcome to Paradise" hero, purple gradient, fake 87% occupancy, lorem ipsum, buttons that do nothing.</figcaption></figure>
+      <figure class="card overflow-hidden"><img src="/img/compare/kubostay-desktop.jpg" alt="KuboStay: availability search for day use or overnight with check-in, check-out and guests" class="w-full" loading="lazy"><figcaption class="p-3 text-sm"><b class="text-sea-700">After:</b> the main job, checking dates, is the first thing on screen; real cottages and rates from the database.</figcaption></figure>
+    </div>
+
+    <h2 class="mt-8 text-xl font-semibold">Main screen · phone (390 px)</h2>
+    <div class="mt-3 grid grid-cols-2 gap-4 md:max-w-2xl">
+      <figure class="card overflow-hidden"><img src="/img/compare/slop-phone.jpg" alt="AI slop on a phone: the 1100 pixel wide layout overflows the screen" class="w-full" loading="lazy"><figcaption class="p-3 text-sm"><b class="text-red-700">Before:</b> fixed 1100 px layout runs off the screen.</figcaption></figure>
+      <figure class="card overflow-hidden"><img src="/img/compare/kubostay-phone.jpg" alt="KuboStay on a phone: single column with menu button and the search form" class="w-full" loading="lazy"><figcaption class="p-3 text-sm"><b class="text-sea-700">After:</b> one column, menu button, large tap targets.</figcaption></figure>
+    </div>
+
+    <h2 class="mt-8 text-xl font-semibold">Feature: booking a cottage</h2>
+    <figure class="card mt-3 overflow-hidden"><img src="/img/compare/kubostay-results-desktop.jpg" alt="KuboStay search results: available cottages with total price and 30 percent down payment, weather and holiday cards" class="w-full" loading="lazy"><figcaption class="p-3 text-sm"><b class="text-sea-700">After:</b> availability, price per night, down payment, weather and holiday notes before booking. The slop version saves any booking as "confirmed", even for the same cottage on the same night, and then shows a browser <code>alert('Booked!')</code>.</figcaption></figure>
+
+    <h2 class="mt-8 text-xl font-semibold">Same tests, both versions (<code>npm run test:slop</code>)</h2>
+    <div class="table-wrap mt-3">
+      <table class="data-table">
+        <thead><tr><th>Booking check</th><th>AI slop</th><th>Engineered</th></tr></thead>
+        <tbody class="divide-y divide-sand-100">
+          <tr><td>Valid booking returns 201 Created</td><td>✕ returns 200</td><td>✓</td></tr>
+          <tr><td>Blocks a double booking (409)</td><td>✕ saves both</td><td>✓</td></tr>
+          <tr><td>Rejects a missing check-in date (400)</td><td>✕ saves it</td><td>✓</td></tr>
+          <tr><td>Rejects check-out before check-in (400)</td><td>✕ negative total</td><td>✓</td></tr>
+          <tr><td>Rejects more guests than capacity (400)</td><td>✕</td><td>✓</td></tr>
+          <tr><td>Rejects a past date (400)</td><td>✕</td><td>✓</td></tr>
+          <tr><td>Unknown cottage gives 404, not a crash</td><td>✕ server error 500</td><td>✓</td></tr>
+          <tr><td>Booking requires login (401)</td><td>✕ no accounts</td><td>✓</td></tr>
+          <tr><td>Errors use one JSON format</td><td>✕ bad input still "success"</td><td>✓</td></tr>
+          <tr><td>New bookings stay pending until down payment</td><td>✕ always "confirmed"</td><td>✓</td></tr>
+          <tr class="font-semibold"><td>Result</td><td class="text-red-700">0 / 10</td><td class="text-sea-700">10 / 10</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 class="mt-8 text-xl font-semibold">Comparison</h2>
+    <div class="table-wrap mt-3">
+      <table class="data-table">
+        <thead><tr><th>Area</th><th>AI slop</th><th>Engineered KuboStay</th></tr></thead>
+        <tbody class="divide-y divide-sand-100">
+          <tr><td>Code structure</td><td>One file: routes, data and logic mixed</td><td>ES modules split into routes / controllers / services / models / middleware / utils</td></tr>
+          <tr><td>Readability</td><td>Minified inline script, no comments</td><td>Small named functions, comments explain why</td></tr>
+          <tr><td>Validation</td><td>None on client or server</td><td>Every POST/PUT checked on the server; field errors shown next to inputs</td></tr>
+          <tr><td>Error handling</td><td>Crashes on bad input; <code>alert()</code></td><td>Custom error classes, one <code>{ error }</code> format, friendly messages, API fallbacks</td></tr>
+          <tr><td>Security</td><td>Hard-coded <code>admin123</code>, no auth on bookings</td><td>bcrypt hashes, httpOnly JWT cookie, role checks, helmet, <code>?</code> SQL placeholders, secrets in <code>.env</code></td></tr>
+          <tr><td>Accessibility</td><td>No labels, low contrast white on light purple</td><td>Labels, focus rings, <code>aria-live</code> results, keyboard dialogs, readable contrast</td></tr>
+          <tr><td>Responsiveness</td><td>Fixed 1100 px width</td><td>Mobile-first Tailwind grid, collapsible menu</td></tr>
+          <tr><td>Performance</td><td>Reloads everything, no caching</td><td>Holiday/weather caching, parallel requests, built CSS (~35 KB)</td></tr>
+          <tr><td>Tests</td><td>None (0/10 on our checks)</td><td>110 tests with the Node.js test runner (<code>node:test</code>), mocked external APIs</td></tr>
+          <tr><td>Documentation</td><td>None</td><td>README, endpoint table, architecture page</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </main>
+  <script type="module" src="/js/plain-page.js"></script>
+</body>
+</html>
