@@ -1,116 +1,190 @@
+// Front desk: quick-filter tiles, a sortable table that scrolls inside the
+// page, actions on every row, a unit board for today, and walk-in bookings.
 import {
-  api, requireUser, renderNav, peso, formatDate, statusBadge, escapeHtml, toast, withBusy, showFormError, clearFormError, todayManila, addDays, formData, cottageOptions,
+  api, requireUser, renderNav, peso, formatDate, statusBadge, escapeHtml, toast, withBusy, showFormError, clearFormError,
+  todayManila, addDays, formData, cottageOptions,
 } from './common.js';
 
 const today = todayManila();
 const detail = document.getElementById('detail');
 const detailBody = document.getElementById('detail-body');
-let page = 1;
+const rows = document.getElementById('rows');
+const filterForm = document.getElementById('filter-form');
+const newDialog = document.getElementById('new-dialog');
+const newForm = document.getElementById('new-form');
 let cottages = [];
+let page = 1;
+let openId = null; // booking shown in the detail dialog
+let sort = { by: 'checkIn', dir: 'asc' };
+
+const METHODS = [['cash', 'Cash'], ['gcash', 'GCash'], ['maya', 'Maya'], ['card', 'Card'], ['bank', 'Bank transfer']];
+
+// One click on a tile shows that list.
+const TILES = [
+  { key: 'arrivals', label: 'Arriving today', query: { checkIn: today, status: 'pending,confirmed' }, sort: { by: 'checkIn', dir: 'asc' } },
+  { key: 'inhouse', label: 'In-house now', query: { status: 'checked_in' }, sort: { by: 'cottage', dir: 'asc' } },
+  { key: 'departing', label: 'Leaving today', query: { status: 'checked_in', departing: today }, sort: { by: 'cottage', dir: 'asc' } },
+  { key: 'unpaid', label: 'With balance', query: { status: 'pending,confirmed,checked_in', unpaid: '1' }, sort: { by: 'checkIn', dir: 'asc' } },
+  { key: 'upcoming', label: 'Upcoming', query: { status: 'pending,confirmed' }, sort: { by: 'checkIn', dir: 'asc' } },
+  { key: 'all', label: 'All bookings', query: {}, sort: { by: 'checkIn', dir: 'desc' } },
+];
+let tile = TILES[0];
 
 document.getElementById('today-label').textContent = formatDate(today, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 
-// ---------- tabs ----------
-function showTab(name) {
-  document.querySelectorAll('[data-tab]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
-  ['today', 'all', 'new'].forEach((n) => document.getElementById(`panel-${n}`).classList.toggle('hidden', n !== name));
-  if (name === 'today') loadToday();
-  if (name === 'all') loadAll();
-}
-document.querySelectorAll('[data-tab]').forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab)));
-
-// ---------- today ----------
-function miniCard(b, action) {
-  return `<button class="card w-full p-3 text-left hover:border-sea-300" data-open="${b.id}">
-    <div class="flex items-start justify-between gap-2"><div>
-      <p class="font-semibold">${escapeHtml(b.guestName)}</p>
-      <p class="text-sm text-slate-600">${escapeHtml(b.cottageName)} · ${b.guests} pax</p>
-      <p class="text-xs text-slate-500">${escapeHtml(b.ref)} · ${formatDate(b.checkIn, { month: 'short', day: 'numeric' })}${b.stayType === 'overnight' ? ` → ${formatDate(b.checkOut, { month: 'short', day: 'numeric' })}` : ' day use'}</p>
-    </div>${statusBadge(b.status)}</div>
-    ${action ? `<p class="mt-2 text-xs font-semibold text-sea-700">${action}</p>` : ''}
-  </button>`;
+// ---------- tiles ----------
+async function loadTiles() {
+  const counts = await Promise.all(TILES.map((t) => api(`/bookings?${new URLSearchParams({ ...t.query, limit: 1 })}`).then((r) => r.total).catch(() => '–')));
+  document.getElementById('tiles').innerHTML = TILES.map((t, i) => `
+    <button type="button" data-tile="${t.key}" aria-pressed="${t === tile}"
+      class="card p-3 text-left transition hover:border-sea-300 ${t === tile ? 'ring-2 ring-sea-600' : ''}">
+      <span class="block text-xs text-slate-600">${t.label}</span>
+      <span class="font-display text-2xl font-bold text-sea-900">${counts[i]}</span>
+    </button>`).join('');
 }
 
-function empty(text) {
-  return `<p class="rounded-xl border border-dashed border-sand-300 p-4 text-sm text-slate-500">${text}</p>`;
-}
-
-async function loadToday() {
-  ['arrivals', 'inhouse', 'pendings'].forEach((id) => { document.getElementById(id).innerHTML = '<div class="card h-20 animate-pulse bg-sand-100"></div>'; });
-  try {
-    const { bookings } = await api('/bookings?status=pending,confirmed,checked_in&limit=200');
-    const arrivals = bookings.filter((b) => b.checkIn === today && b.status !== 'checked_in');
-    const inhouse = bookings.filter((b) => b.status === 'checked_in');
-    const pendings = bookings.filter((b) => b.status === 'pending').sort((a, b) => a.checkIn.localeCompare(b.checkIn));
-    const departures = inhouse.filter((b) => (b.stayType === 'day' ? b.checkIn <= today : b.checkOut <= today));
-    document.getElementById('stats').innerHTML = [
-      ['Arriving today', arrivals.length], ['In-house now', inhouse.length], ['Checking out today', departures.length], ['Pending down payment', pendings.length],
-    ].map(([label, n]) => `<div class="card p-4"><p class="text-sm text-slate-600">${label}</p><p class="font-display text-3xl font-bold text-sea-900">${n}</p></div>`).join('');
-    document.getElementById('arrivals').innerHTML = arrivals.length ? arrivals.map((b) => miniCard(b, b.status === 'confirmed' ? 'Ready to check in →' : 'Collect down payment first →')).join('') : empty('No arrivals today.');
-    document.getElementById('inhouse').innerHTML = inhouse.length ? inhouse.map((b) => miniCard(b, b.balance ? `Balance ${peso(b.balance)} before check-out` : 'Fully paid · ready to check out')).join('') : empty('No guests checked in.');
-    document.getElementById('pendings').innerHTML = pendings.length ? pendings.slice(0, 12).map((b) => miniCard(b, `Down payment ${peso(b.downPaymentRequired - b.amountPaid)} due`)).join('') : empty('No pending bookings.');
-  } catch (err) {
-    toast(err.message, 'error');
-  }
-}
-
-// ---------- all bookings ----------
-const filterForm = document.getElementById('filter-form');
-let filterTimer;
-filterForm.addEventListener('input', () => {
-  clearTimeout(filterTimer);
-  filterTimer = setTimeout(() => { page = 1; loadAll(); }, 250);
+document.getElementById('tiles').addEventListener('click', (e) => {
+  const button = e.target.closest('[data-tile]');
+  if (!button) return;
+  tile = TILES.find((t) => t.key === button.dataset.tile);
+  sort = { ...tile.sort };
+  filterForm.reset();
+  page = 1;
+  showView('list');
+  loadTiles();
+  loadRows();
 });
-filterForm.addEventListener('submit', (e) => e.preventDefault());
-document.getElementById('prev').addEventListener('click', () => { if (page > 1) { page -= 1; loadAll(); } });
-document.getElementById('next').addEventListener('click', () => { page += 1; loadAll(); });
 
-async function loadAll() {
-  const rows = document.getElementById('all-rows');
-  rows.innerHTML = '<tr><td colspan="7" class="p-6 text-center text-slate-500">Loading…</td></tr>';
-  const params = new URLSearchParams({ ...formData(filterForm), page, limit: 20 });
-  [...params.keys()].forEach((k) => { if (!params.get(k)) params.delete(k); });
+// ---------- table ----------
+function rowActions(b) {
+  const actions = [];
+  if (['pending', 'confirmed', 'checked_in'].includes(b.status) && b.balance > 0) actions.push(`<button class="btn-coral btn-sm" data-collect="${b.id}">Collect ${peso(b.status === 'pending' ? b.downPaymentRequired - b.amountPaid : b.balance)}</button>`);
+  if (b.status === 'confirmed' && b.checkIn <= today) actions.push(`<button class="btn-primary btn-sm" data-act="check-in" data-id="${b.id}">Check in</button>`);
+  if (b.status === 'checked_in' && b.balance === 0) actions.push(`<button class="btn-primary btn-sm" data-act="check-out" data-id="${b.id}">Check out</button>`);
+  actions.push(`<button class="btn-ghost btn-sm" data-open="${b.id}">View</button>`);
+  return actions.join(' ');
+}
+
+function planLabel(b) {
+  if (b.status !== 'pending') return '';
+  return b.paymentPlan === 'on_arrival'
+    ? '<span class="mt-0.5 block text-[11px] text-slate-500">Pays on arrival</span>'
+    : '<span class="mt-0.5 block text-[11px] text-amber-700">Online payment pending</span>';
+}
+
+async function loadRows() {
+  rows.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-slate-500">Loading…</td></tr>';
+  const typed = Object.fromEntries(Object.entries(formData(filterForm)).filter(([, v]) => v));
+  const query = { ...tile.query, ...typed, sort: sort.by, dir: sort.dir, page, limit: 50 };
   try {
-    const data = await api(`/bookings?${params}`);
+    const data = await api(`/bookings?${new URLSearchParams(query)}`);
     const pages = Math.max(Math.ceil(data.total / data.limit), 1);
-    if (page > pages) { page = pages; }
-    document.getElementById('page-info').textContent = `${data.total} booking(s) · page ${data.page} of ${pages}`;
+    document.getElementById('page-info').textContent = `${tile.label}: ${data.total} booking(s)${pages > 1 ? ` · page ${data.page} of ${pages}` : ''}`;
     document.getElementById('prev').disabled = data.page <= 1;
     document.getElementById('next').disabled = data.page >= pages;
     rows.innerHTML = data.bookings.length ? data.bookings.map((b) => `
-      <tr class="cursor-pointer hover:bg-sea-50" data-open="${b.id}" tabindex="0">
-        <td class="font-mono text-xs">${escapeHtml(b.ref)}</td>
-        <td>${escapeHtml(b.guestName)}</td>
-        <td>${escapeHtml(b.cottageName)}</td>
-        <td class="whitespace-nowrap">${formatDate(b.checkIn, { month: 'short', day: 'numeric' })}${b.stayType === 'overnight' ? ` – ${formatDate(b.checkOut, { month: 'short', day: 'numeric' })}` : ' (day)'}</td>
-        <td>${statusBadge(b.status)}</td>
-        <td class="text-right">${peso(b.totalAmount)}</td>
-        <td class="text-right ${b.balance && b.status !== 'cancelled' ? 'font-semibold text-coral-600' : ''}">${peso(b.balance)}</td>
-      </tr>`).join('') : '<tr><td colspan="7" class="p-6 text-center text-slate-500">No bookings match.</td></tr>';
+      <tr class="hover:bg-sea-50/60">
+        <td class="whitespace-nowrap">${formatDate(b.checkIn, { month: 'short', day: 'numeric' })}${b.stayType === 'overnight' ? ` – ${formatDate(b.checkOut, { month: 'short', day: 'numeric' })}` : ' <span class="text-xs text-slate-500">day</span>'}
+          <span class="block font-mono text-[11px] text-slate-500">${escapeHtml(b.ref)}</span></td>
+        <td>${escapeHtml(b.guestName)}<span class="block text-[11px] text-slate-500">${b.guests} pax</span></td>
+        <td class="whitespace-nowrap">${escapeHtml(b.cottageCategory)} <b>No. ${b.cottageUnitNo}</b></td>
+        <td>${statusBadge(b.status)}${planLabel(b)}</td>
+        <td class="text-right ${b.balance && b.status !== 'cancelled' ? 'font-semibold text-coral-600' : 'text-slate-500'}">${peso(b.balance)}</td>
+        <td class="whitespace-nowrap text-right">${rowActions(b)}</td>
+      </tr>`).join('') : '<tr><td colspan="6" class="p-6 text-center text-slate-500">No bookings here.</td></tr>';
+    document.querySelectorAll('[data-sort]').forEach((button) => {
+      const th = button.closest('th');
+      const on = button.dataset.sort === sort.by;
+      th.setAttribute('aria-sort', on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none');
+      button.innerHTML = `${button.textContent.replace(/[ ▲▼↕]+$/, '')} <span aria-hidden="true">${on ? (sort.dir === 'asc' ? '▲' : '▼') : '↕'}</span>`;
+    });
   } catch (err) {
-    rows.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-red-700">${escapeHtml(err.message)}</td></tr>`;
+    rows.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-red-700">${escapeHtml(err.message)}</td></tr>`;
   }
+}
+
+document.querySelectorAll('[data-sort]').forEach((button) => button.addEventListener('click', () => {
+  sort = { by: button.dataset.sort, dir: sort.by === button.dataset.sort && sort.dir === 'asc' ? 'desc' : 'asc' };
+  page = 1;
+  loadRows();
+}));
+
+let filterTimer;
+filterForm.addEventListener('input', () => {
+  clearTimeout(filterTimer);
+  filterTimer = setTimeout(() => {
+    if (Object.values(formData(filterForm)).some(Boolean)) tile = TILES.find((t) => t.key === 'all');
+    page = 1;
+    loadTiles();
+    loadRows();
+  }, 250);
+});
+filterForm.addEventListener('submit', (e) => e.preventDefault());
+document.getElementById('clear-filters').addEventListener('click', () => { filterForm.reset(); page = 1; loadRows(); });
+document.getElementById('prev').addEventListener('click', () => { if (page > 1) { page -= 1; loadRows(); } });
+document.getElementById('next').addEventListener('click', () => { page += 1; loadRows(); });
+
+// ---------- unit board ----------
+async function loadBoard() {
+  const board = document.getElementById('board');
+  board.innerHTML = '<div class="card h-40 animate-pulse bg-sand-100"></div>';
+  try {
+    const { bookings } = await api(`/bookings?${new URLSearchParams({ date: today, status: 'pending,confirmed,checked_in', limit: 200 })}`);
+    const byUnit = new Map(bookings.map((b) => [b.cottageId, b]));
+    const groups = new Map();
+    cottages.forEach((c) => { if (!groups.has(c.category)) groups.set(c.category, []); groups.get(c.category).push(c); });
+    board.innerHTML = [...groups.entries()].map(([category, units]) => {
+      const busy = units.filter((u) => byUnit.has(u.id)).length;
+      return `<section class="card p-4">
+        <div class="flex items-baseline justify-between"><h2 class="text-lg font-semibold">${escapeHtml(category)}</h2>
+          <span class="text-xs text-slate-500">${units.length - busy} of ${units.length} free · ${units[0].capacity} pax</span></div>
+        <div class="mt-3 grid grid-cols-4 gap-2 sm:grid-cols-5">${units.map((u) => {
+          const b = byUnit.get(u.id);
+          if (!b) return `<button type="button" data-free="${u.id}" class="rounded-lg border border-sea-200 bg-sea-50 p-2 text-left text-sm hover:bg-sea-100"><b>No. ${u.unitNo}</b><span class="block text-[11px] text-sea-800">Free</span></button>`;
+          const occupied = b.status === 'checked_in';
+          return `<button type="button" data-open="${b.id}" class="rounded-lg border p-2 text-left text-sm ${occupied ? 'border-blue-300 bg-blue-100 hover:bg-blue-200' : 'border-amber-300 bg-amber-100 hover:bg-amber-200'}">
+            <b>No. ${u.unitNo}</b><span class="block truncate text-[11px]">${escapeHtml(b.guestName.split(' ')[0])}${b.balance ? ' · ₱ due' : ''}</span></button>`;
+        }).join('')}</div></section>`;
+    }).join('');
+  } catch (err) {
+    board.innerHTML = `<p class="text-red-700">${escapeHtml(err.message)}</p>`;
+  }
+}
+
+document.getElementById('board').addEventListener('click', (e) => {
+  const free = e.target.closest('[data-free]');
+  if (free) openNewBooking(Number(free.dataset.free));
+});
+
+// ---------- views ----------
+function showView(name) {
+  document.querySelectorAll('[data-view]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.view === name)));
+  document.getElementById('view-list').classList.toggle('hidden', name !== 'list');
+  document.getElementById('view-board').classList.toggle('hidden', name !== 'board');
+  if (name === 'board') loadBoard();
+}
+document.querySelectorAll('[data-view]').forEach((t) => t.addEventListener('click', () => showView(t.dataset.view)));
+
+function refreshAll() {
+  loadTiles();
+  loadRows();
+  if (!document.getElementById('view-board').classList.contains('hidden')) loadBoard();
 }
 
 // ---------- booking detail ----------
 document.addEventListener('click', (e) => {
-  const opener = e.target.closest('[data-open]');
-  if (opener && !detail.contains(opener)) openDetail(opener.dataset.open);
-});
-document.addEventListener('keydown', (e) => {
-  const opener = e.target.closest?.('tr[data-open]');
-  if (opener && e.key === 'Enter') openDetail(opener.dataset.open);
+  const opener = e.target.closest('[data-open], [data-collect]');
+  if (opener && !detail.contains(opener)) openDetail(opener.dataset.open || opener.dataset.collect, Boolean(opener.dataset.collect));
 });
 
-let openId = null; // which booking the dialog is showing
-
-async function openDetail(id) {
+async function openDetail(id, focusPayment = false) {
   openId = id;
   detailBody.innerHTML = '<p class="text-slate-500">Loading…</p>';
   if (!detail.open) detail.showModal();
   try {
     const [{ booking: b }, { payments }] = await Promise.all([api(`/bookings/${id}`), api(`/bookings/${id}/payments`)]);
     renderDetail(b, payments);
+    if (focusPayment) detailBody.querySelector('#p-amount')?.focus();
   } catch (err) {
     detailBody.innerHTML = `<p class="text-red-700">${escapeHtml(err.message)}</p><button class="btn-ghost mt-4" data-close>Close</button>`;
   }
@@ -118,7 +192,8 @@ async function openDetail(id) {
 
 function renderDetail(b, payments) {
   const open = ['pending', 'confirmed', 'checked_in'].includes(b.status);
-  const dueNow = b.status === 'pending' ? b.downPaymentRequired - b.amountPaid : b.balance;
+  const canCheckInNow = ['pending', 'confirmed'].includes(b.status) && b.checkIn <= today;
+  const dueNow = b.status === 'pending' && b.paymentPlan !== 'on_arrival' ? b.downPaymentRequired - b.amountPaid : b.balance;
   detailBody.innerHTML = `
     <div class="flex items-start justify-between gap-3">
       <div><p class="font-mono text-xs text-slate-500">${escapeHtml(b.ref)}</p><h2 class="text-xl font-semibold">${escapeHtml(b.guestName)}</h2>
@@ -126,24 +201,38 @@ function renderDetail(b, payments) {
       <div class="flex items-center gap-2">${statusBadge(b.status)}<button class="btn-ghost btn-sm" data-close aria-label="Close">✕</button></div>
     </div>
     <dl class="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-      <div><dt class="text-slate-500">Cottage</dt><dd class="font-medium">${escapeHtml(b.cottageName)}</dd></div>
+      <div><dt class="text-slate-500">Unit</dt><dd class="font-medium">${escapeHtml(b.cottageCategory)} No. ${b.cottageUnitNo}</dd></div>
       <div><dt class="text-slate-500">Dates</dt><dd class="font-medium">${formatDate(b.checkIn)}${b.stayType === 'overnight' ? ` → ${formatDate(b.checkOut)}` : ' (day use)'}</dd></div>
       <div><dt class="text-slate-500">Guests</dt><dd class="font-medium">${b.guests}</dd></div>
       <div><dt class="text-slate-500">Total</dt><dd class="font-medium">${peso(b.totalAmount)}</dd></div>
       <div><dt class="text-slate-500">Paid</dt><dd class="font-medium">${peso(b.amountPaid)}</dd></div>
       <div><dt class="text-slate-500">Balance</dt><dd class="font-semibold ${b.balance ? 'text-coral-600' : 'text-sea-700'}">${peso(b.balance)}</dd></div>
+      <div class="col-span-2 sm:col-span-3"><dt class="text-slate-500">Payment option</dt><dd class="font-medium">${b.paymentPlan === 'on_arrival' ? 'Pay on arrival at the front desk' : 'Pay online (GCash, Maya or card) before arrival'}</dd></div>
     </dl>
     ${b.notes ? `<p class="mt-3 rounded-lg bg-sand-50 p-3 text-sm">📝 ${escapeHtml(b.notes)}</p>` : ''}
 
+    ${open && b.balance > 0 ? `
+    <form id="pay-form" class="mt-4 grid gap-3 rounded-xl bg-sand-50 p-4 sm:grid-cols-3" novalidate>
+      <p class="text-sm sm:col-span-3"><b>Collect payment.</b> ${b.status === 'pending' ? `At least <b>${peso(b.downPaymentRequired - b.amountPaid)}</b> (30%) confirms the booking.` : `Remaining balance: <b>${peso(b.balance)}</b>.`}</p>
+      <div><label class="label" for="p-amount">Amount (₱)</label><input class="input" type="number" min="1" max="${b.balance}" id="p-amount" name="amount" value="${canCheckInNow ? b.balance : dueNow}"></div>
+      <div><label class="label" for="p-method">Method</label><select class="input" id="p-method" name="method">${METHODS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
+      <div><label class="label" for="p-ref">Reference no.</label><input class="input" id="p-ref" name="reference" placeholder="not needed for cash"></div>
+      <p data-form-error class="hidden rounded-lg bg-red-50 p-3 text-sm text-red-700 sm:col-span-3" role="alert"></p>
+      <div class="flex flex-wrap gap-2 sm:col-span-3">
+        ${canCheckInNow ? '<button class="btn-coral btn-sm" type="submit" data-then="check-in">Collect &amp; check in</button>' : ''}
+        <button class="${canCheckInNow ? 'btn-ghost' : 'btn-coral'} btn-sm" type="submit" data-then="">Record payment only</button>
+      </div>
+    </form>` : ''}
+
     <div class="mt-4 flex flex-wrap gap-2">
-      ${b.status === 'confirmed' ? `<button class="btn-primary btn-sm" data-act="check-in">Check in</button>` : ''}
+      ${b.status === 'confirmed' ? '<button class="btn-primary btn-sm" data-act="check-in">Check in</button>' : ''}
       ${b.status === 'checked_in' ? `<button class="btn-primary btn-sm" data-act="check-out" ${b.balance ? 'disabled title="Collect the balance first"' : ''}>Check out</button>` : ''}
       ${['pending', 'confirmed'].includes(b.status) ? '<button class="btn-ghost btn-sm" data-act="edit">Edit</button><button class="btn-danger btn-sm" data-act="cancel">Cancel booking</button>' : ''}
       ${b.amountPaid === 0 ? '<button class="btn-danger btn-sm" data-act="delete">Delete</button>' : ''}
     </div>
 
     <form id="edit-booking" class="mt-4 hidden grid gap-3 rounded-xl border border-sand-200 p-4 sm:grid-cols-2" novalidate>
-      <div><label class="label" for="eb-cottage">Cottage</label><select class="input" id="eb-cottage" name="cottageId">${cottageOptions(cottages, b.cottageId)}</select></div>
+      <div><label class="label" for="eb-cottage">Unit</label><select class="input" id="eb-cottage" name="cottageId">${cottageOptions(cottages, b.cottageId)}</select></div>
       <div><label class="label" for="eb-guests">Guests</label><input class="input" type="number" min="1" id="eb-guests" name="guests" value="${b.guests}"></div>
       <div><label class="label" for="eb-in">Check-in</label><input class="input" type="date" id="eb-in" name="checkIn" value="${b.checkIn}"></div>
       <div><label class="label" for="eb-out">Check-out</label><input class="input" type="date" id="eb-out" name="checkOut" value="${b.checkOut}" ${b.stayType === 'day' ? 'disabled' : ''}></div>
@@ -154,29 +243,26 @@ function renderDetail(b, payments) {
 
     <h3 class="mt-6 text-base font-semibold">Payments</h3>
     ${payments.length ? `<ul class="mt-2 divide-y divide-sand-200 rounded-lg border border-sand-200 text-sm">${payments.map((p) => `
-      <li class="flex flex-wrap justify-between gap-2 p-2"><span><b>${escapeHtml(p.reference || '—')}</b> · ${p.method.toUpperCase()} · ${p.kind.replace('_', ' ')}${p.receivedBy ? ` · by ${escapeHtml(p.receivedBy)}` : ''}</span>
-      <span>${peso(p.amount)} <span class="text-slate-500">(${p.status})</span></span></li>`).join('')}</ul>` : '<p class="mt-1 text-sm text-slate-500">No payments yet.</p>'}
+      <li class="flex flex-wrap justify-between gap-2 p-2"><span><b>${escapeHtml(p.methodName)}</b> · ${p.source === 'online' ? 'online' : 'front desk'} · ${p.kind.replace('_', ' ')}${p.receivedBy ? ` · by ${escapeHtml(p.receivedBy)}` : ''}<br><span class="font-mono text-xs text-slate-500">${escapeHtml(p.reference || '—')}</span></span>
+      <span>${peso(p.amount)} <span class="text-slate-500">(${p.status})</span></span></li>`).join('')}</ul>` : '<p class="mt-1 text-sm text-slate-500">No payments yet.</p>'}`;
 
-    ${open && b.balance > 0 ? `
-    <form id="pay-form" class="mt-4 grid gap-3 rounded-xl bg-sand-50 p-4 sm:grid-cols-3" novalidate>
-      <p class="text-sm sm:col-span-3">${b.status === 'pending' ? `Down payment due: <b>${peso(dueNow)}</b> (confirms the booking)` : `Remaining balance: <b>${peso(dueNow)}</b>`}</p>
-      <div><label class="label" for="p-amount">Amount (₱)</label><input class="input" type="number" min="1" max="${b.balance}" id="p-amount" name="amount" value="${dueNow}"></div>
-      <div><label class="label" for="p-method">Method</label><select class="input" id="p-method" name="method"><option value="cash">Cash</option><option value="gcash">GCash</option><option value="bank">Bank transfer</option></select></div>
-      <div><label class="label" for="p-ref">Reference no.</label><input class="input" id="p-ref" name="reference" placeholder="for GCash / bank"></div>
-      <p data-form-error class="hidden rounded-lg bg-red-50 p-3 text-sm text-red-700 sm:col-span-3" role="alert"></p>
-      <div class="sm:col-span-3"><button class="btn-coral btn-sm" type="submit">Record payment</button></div>
-    </form>` : ''}`;
-
-  detailBody.querySelector('#pay-form')?.addEventListener('submit', async (e) => {
+  const payForm = detailBody.querySelector('#pay-form');
+  payForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const form = e.currentTarget;
-    clearFormError(form);
-    await withBusy(form.querySelector('[type=submit]'), 'Saving…', async () => {
+    clearFormError(payForm);
+    const then = e.submitter?.dataset.then;
+    await withBusy(e.submitter, 'Saving…', async () => {
       try {
-        const res = await api(`/bookings/${b.id}/payments`, { method: 'POST', body: { ...formData(form), amount: Number(form.amount.value) } });
-        toast(`Payment recorded · ${res.payment.reference}`);
-        refreshAfterChange(b.id);
-      } catch (err) { showFormError(form, err); }
+        const res = await api(`/bookings/${b.id}/payments`, { method: 'POST', body: { ...formData(payForm), amount: Number(payForm.amount.value) } });
+        if (then === 'check-in') {
+          await api(`/bookings/${b.id}/check-in`, { method: 'POST' });
+          toast(`Paid (${res.payment.reference}) and checked in`);
+        } else {
+          toast(`Payment recorded · ${res.payment.reference}`);
+        }
+        openDetail(b.id);
+        refreshAll();
+      } catch (err) { showFormError(payForm, err); }
     });
   });
 
@@ -190,47 +276,47 @@ function renderDetail(b, payments) {
       try {
         const { booking } = await api(`/bookings/${b.id}`, { method: 'PUT', body });
         toast(`Booking updated · total ${peso(booking.totalAmount)}`);
-        refreshAfterChange(b.id);
+        openDetail(b.id);
+        refreshAll();
       } catch (err) { showFormError(form, err); }
     });
   });
 }
 
-function refreshAfterChange(id) {
-  openDetail(id);
-  loadToday();
-  if (!document.getElementById('panel-all').classList.contains('hidden')) loadAll();
-}
-
-detail.addEventListener('click', async (e) => {
-  if (e.target === detail || e.target.closest('[data-close]')) { detail.close(); return; }
-  const btn = e.target.closest('[data-act]');
-  if (!btn) return;
-  const id = openId;
-  const act = btn.dataset.act;
-  if (act === 'edit') { detailBody.querySelector('#edit-booking').classList.toggle('hidden'); return; }
-  const confirmText = { cancel: 'Cancel this booking and release the cottage?', delete: 'Delete this booking permanently? This cannot be undone.' }[act];
+async function runAction(id, act, button) {
+  const confirmText = { cancel: 'Cancel this booking and release the unit?', delete: 'Delete this booking permanently? This cannot be undone.' }[act];
   if (confirmText && !confirm(confirmText)) return;
-  await withBusy(btn, 'Working…', async () => {
+  await withBusy(button, 'Working…', async () => {
     try {
       if (act === 'delete') {
         await api(`/bookings/${id}`, { method: 'DELETE' });
         toast('Booking deleted');
         detail.close();
-        loadToday();
-        loadAll();
-        return;
+      } else {
+        await api(`/bookings/${id}/${act}`, { method: 'POST' });
+        toast({ 'check-in': 'Guest checked in', 'check-out': 'Guest checked out', cancel: 'Booking cancelled' }[act]);
+        if (detail.open) openDetail(id);
       }
-      await api(`/bookings/${id}/${act}`, { method: 'POST' });
-      toast({ 'check-in': 'Guest checked in', 'check-out': 'Guest checked out', cancel: 'Booking cancelled' }[act]);
-      refreshAfterChange(id);
+      refreshAll();
     } catch (err) { toast(err.message, 'error'); }
   });
+}
+
+// Row buttons (Check in / Check out) work without opening the dialog.
+rows.addEventListener('click', (e) => {
+  const button = e.target.closest('[data-act]');
+  if (button) runAction(button.dataset.id, button.dataset.act, button);
 });
 
+detail.addEventListener('click', (e) => {
+  if (e.target === detail || e.target.closest('[data-close]')) { detail.close(); return; }
+  const button = e.target.closest('[data-act]');
+  if (!button) return;
+  if (button.dataset.act === 'edit') { detailBody.querySelector('#edit-booking').classList.toggle('hidden'); return; }
+  runAction(openId, button.dataset.act, button);
+});
 
-// ---------- new booking ----------
-const newForm = document.getElementById('new-form');
+// ---------- walk-in booking ----------
 const guestSelect = document.getElementById('guestId');
 let guestTimer;
 document.getElementById('guest-search').addEventListener('input', (e) => {
@@ -242,7 +328,6 @@ document.getElementById('guest-search').addEventListener('input', (e) => {
     guestSelect.innerHTML = users.length
       ? users.map((u) => `<option value="${u.id}">${escapeHtml(u.name)} · ${escapeHtml(u.email)}</option>`).join('')
       : '<option value="">No guest found</option>';
-    updateQuote();
   }, 250);
 });
 newForm.querySelectorAll('[name="guestMode"]').forEach((r) => r.addEventListener('change', () => {
@@ -251,9 +336,20 @@ newForm.querySelectorAll('[name="guestMode"]').forEach((r) => r.addEventListener
   document.getElementById('walkin-guest').classList.toggle('hidden', !walkin);
 }));
 
-newForm.checkIn.value = today;
-newForm.checkIn.min = today;
-newForm.checkOut.value = addDays(today, 1);
+function openNewBooking(cottageId) {
+  newForm.reset();
+  clearFormError(newForm);
+  newForm.checkIn.value = today;
+  newForm.checkIn.min = today;
+  newForm.checkOut.value = addDays(today, 1);
+  if (cottageId) newForm.cottageId.value = String(cottageId);
+  document.getElementById('existing-guest').classList.remove('hidden');
+  document.getElementById('walkin-guest').classList.add('hidden');
+  updateQuote();
+  newDialog.showModal();
+}
+document.getElementById('new-btn').addEventListener('click', () => openNewBooking());
+newDialog.querySelector('[data-close]').addEventListener('click', () => newDialog.close());
 
 let quoteTimer;
 function updateQuote() {
@@ -281,26 +377,28 @@ newForm.addEventListener('submit', async (e) => {
     try {
       let guestId = newForm.guestId.value;
       if (newForm.guestMode.value === 'walkin') {
-        // Walk-in guests get an account with a random password; they can reset it with the front desk later.
+        // New walk-in guests get an account with a random password; the front desk can reset it later.
         const password = `Kubo${Math.random().toString(36).slice(2, 10)}9`;
         const { user } = await api('/users', { method: 'POST', body: { name: newForm.name.value, email: newForm.email.value, phone: newForm.phone.value, password, role: 'guest' } });
         guestId = user.id;
       }
-      const body = {
-        guestId: Number(guestId) || undefined,
-        cottageId: Number(newForm.cottageId.value),
-        stayType: newForm.stayType.value,
-        checkIn: newForm.checkIn.value,
-        checkOut: newForm.checkOut.value,
-        guests: Number(newForm.guests.value),
-        notes: newForm.notes.value,
-      };
-      const { booking } = await api('/bookings', { method: 'POST', body });
+      const { booking } = await api('/bookings', {
+        method: 'POST',
+        body: {
+          guestId: Number(guestId) || undefined,
+          cottageId: Number(newForm.cottageId.value),
+          stayType: newForm.stayType.value,
+          checkIn: newForm.checkIn.value,
+          checkOut: newForm.checkOut.value,
+          guests: Number(newForm.guests.value),
+          notes: newForm.notes.value,
+          paymentPlan: 'on_arrival', // walk-ins pay at the desk
+        },
+      });
       toast(`Booking ${booking.ref} created`);
-      newForm.reset();
-      newForm.checkIn.value = today;
-      newForm.checkOut.value = addDays(today, 1);
-      openDetail(booking.id);
+      newDialog.close();
+      refreshAll();
+      openDetail(booking.id, true);
     } catch (err) { showFormError(newForm, err); }
   });
 });
@@ -310,6 +408,6 @@ newForm.addEventListener('submit', async (e) => {
   renderNav();
   cottages = (await api('/cottages')).cottages;
   newForm.cottageId.innerHTML = cottageOptions(cottages, null, (c) => `No. ${c.unitNo} · ${c.capacity} pax · ${peso(c.dayRate)}/${peso(c.overnightRate)}`);
-  updateQuote();
-  loadToday();
+  loadTiles();
+  loadRows();
 })();

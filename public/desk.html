@@ -10,84 +10,104 @@
 </head>
 <body class="min-h-screen">
   <header id="site-header" class="sticky top-0 z-40 border-b border-sand-200 bg-white/95 backdrop-blur"></header>
-  <main class="mx-auto max-w-6xl px-4 py-8">
+  <main class="mx-auto max-w-7xl px-4 py-6">
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div>
         <p class="text-sm font-semibold uppercase tracking-wide text-sea-600" id="today-label"></p>
         <h1 class="text-3xl font-semibold">Front desk</h1>
       </div>
-      <div class="flex gap-1 rounded-xl bg-white p-1 shadow-sm" role="tablist" aria-label="Front desk views">
-        <button class="tab" role="tab" aria-selected="true" aria-controls="panel-today" data-tab="today">Today</button>
-        <button class="tab" role="tab" aria-selected="false" aria-controls="panel-all" data-tab="all">All bookings</button>
-        <button class="tab" role="tab" aria-selected="false" aria-controls="panel-new" data-tab="new">New booking</button>
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex gap-1 rounded-xl bg-white p-1 shadow-sm" role="tablist" aria-label="View">
+          <button class="tab" role="tab" aria-selected="true" aria-controls="view-list" data-view="list">Bookings</button>
+          <button class="tab" role="tab" aria-selected="false" aria-controls="view-board" data-view="board">Unit board</button>
+        </div>
+        <button class="btn-coral" id="new-btn">+ Walk-in booking</button>
       </div>
     </div>
 
-    <section id="panel-today" role="tabpanel" class="mt-6">
-      <div id="stats" class="grid grid-cols-2 gap-3 md:grid-cols-4"></div>
-      <div class="mt-6 grid gap-6 lg:grid-cols-3">
-        <div><h2 class="mb-2 text-lg font-semibold">Arriving today</h2><div id="arrivals" class="space-y-2"></div></div>
-        <div><h2 class="mb-2 text-lg font-semibold">In-house</h2><div id="inhouse" class="space-y-2"></div></div>
-        <div><h2 class="mb-2 text-lg font-semibold">Pending down payments</h2><div id="pendings" class="space-y-2"></div></div>
-      </div>
-    </section>
+    <!-- Filter tiles: one click shows that list -->
+    <div id="tiles" class="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6" role="group" aria-label="Quick filters"></div>
 
-    <section id="panel-all" role="tabpanel" class="mt-6 hidden">
-      <form id="filter-form" class="card mb-4 grid gap-3 p-4 sm:grid-cols-4">
-        <div class="sm:col-span-2"><label class="label" for="f-q">Search</label><input class="input" id="f-q" name="q" placeholder="Reference, guest or cottage"></div>
-        <div><label class="label" for="f-status">Status</label>
+    <section id="view-list" class="mt-4">
+      <form id="filter-form" class="flex flex-wrap items-end gap-2" role="search">
+        <div class="min-w-48 flex-1"><label class="sr-only" for="f-q">Search</label><input class="input" id="f-q" name="q" placeholder="Search reference, guest or unit"></div>
+        <div><label class="sr-only" for="f-status">Status</label>
           <select class="input" id="f-status" name="status">
             <option value="">Any status</option><option value="pending">Pending</option><option value="confirmed">Confirmed</option>
             <option value="checked_in">Checked in</option><option value="checked_out">Checked out</option><option value="cancelled">Cancelled</option>
           </select></div>
-        <div><label class="label" for="f-date">Staying on</label><input class="input" type="date" id="f-date" name="date"></div>
+        <div><label class="sr-only" for="f-date">Staying on</label><input class="input" type="date" id="f-date" name="date" title="Staying on this date"></div>
+        <button type="button" class="btn-ghost" id="clear-filters">Clear</button>
       </form>
-      <div class="table-wrap">
+
+      <div class="table-wrap mt-3 max-h-[60vh] overflow-y-auto">
         <table class="data-table">
-          <thead><tr><th>Ref</th><th>Guest</th><th>Cottage</th><th>Dates</th><th>Status</th><th class="text-right">Total</th><th class="text-right">Balance</th></tr></thead>
-          <tbody id="all-rows" class="divide-y divide-sand-100"></tbody>
+          <thead class="sticky top-0 z-10">
+            <tr>
+              <th><button type="button" data-sort="checkIn">Dates</button></th>
+              <th><button type="button" data-sort="guest">Guest</button></th>
+              <th><button type="button" data-sort="cottage">Unit</button></th>
+              <th><button type="button" data-sort="status">Status</button></th>
+              <th class="text-right!"><button type="button" data-sort="balance">Balance</button></th>
+              <th class="text-right!">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="rows" class="divide-y divide-sand-100"></tbody>
         </table>
       </div>
-      <div class="mt-3 flex items-center justify-between text-sm text-slate-600">
+      <div class="mt-2 flex items-center justify-between text-sm text-slate-600">
         <span id="page-info"></span>
         <div class="flex gap-2"><button class="btn-ghost btn-sm" id="prev">Previous</button><button class="btn-ghost btn-sm" id="next">Next</button></div>
       </div>
     </section>
 
-    <section id="panel-new" role="tabpanel" class="mt-6 hidden">
-      <form id="new-form" class="card grid gap-4 p-5 md:grid-cols-2" novalidate>
-        <fieldset class="space-y-3 md:col-span-2">
-          <legend class="label">Guest</legend>
-          <div class="flex gap-4 text-sm">
-            <label class="flex items-center gap-2"><input type="radio" name="guestMode" value="existing" checked class="accent-sea-700"> Existing guest</label>
-            <label class="flex items-center gap-2"><input type="radio" name="guestMode" value="walkin" class="accent-sea-700"> New walk-in guest</label>
-          </div>
-          <div id="existing-guest" class="grid gap-3 sm:grid-cols-2">
-            <div><label class="label" for="guest-search">Find guest</label><input class="input" id="guest-search" placeholder="Type a name or email" autocomplete="off"></div>
-            <div><label class="label" for="guestId">Select guest</label><select class="input" id="guestId" name="guestId"><option value="">Type to search…</option></select></div>
-          </div>
-          <div id="walkin-guest" class="hidden grid gap-3 sm:grid-cols-3">
-            <div><label class="label" for="w-name">Full name</label><input class="input" id="w-name" name="name"></div>
-            <div><label class="label" for="w-email">Email</label><input class="input" id="w-email" name="email" type="email"></div>
-            <div><label class="label" for="w-phone">Mobile</label><input class="input" id="w-phone" name="phone" placeholder="09171234567"></div>
-          </div>
-        </fieldset>
-        <div><label class="label" for="n-cottage">Cottage / room</label><select class="input" id="n-cottage" name="cottageId" required></select></div>
-        <div><label class="label" for="n-stay">Stay type</label>
-          <select class="input" id="n-stay" name="stayType"><option value="overnight">Overnight</option><option value="day">Day use</option></select></div>
-        <div><label class="label" for="n-in">Check-in</label><input class="input" type="date" id="n-in" name="checkIn" required></div>
-        <div><label class="label" for="n-out">Check-out</label><input class="input" type="date" id="n-out" name="checkOut" required></div>
-        <div><label class="label" for="n-guests">Guests</label><input class="input" type="number" id="n-guests" name="guests" min="1" value="2" required></div>
-        <div><label class="label" for="n-notes">Notes</label><input class="input" id="n-notes" name="notes" maxlength="500"></div>
-        <div id="quote-box" class="rounded-lg bg-sand-50 p-3 text-sm md:col-span-2" aria-live="polite">Fill in the cottage and dates to see the price.</div>
-        <p data-form-error class="hidden rounded-lg bg-red-50 p-3 text-sm text-red-700 md:col-span-2" role="alert"></p>
-        <div class="md:col-span-2"><button class="btn-primary" type="submit">Create booking</button></div>
-      </form>
+    <section id="view-board" class="mt-4 hidden">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <p class="text-sm text-slate-600">Every unit today. Click a unit to see its booking, or a free one to book it.</p>
+        <p class="flex gap-3 text-xs text-slate-600">
+          <span><span class="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-sea-200"></span>Free</span>
+          <span><span class="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-amber-300"></span>Arriving / reserved</span>
+          <span><span class="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-blue-400"></span>Occupied</span>
+        </p>
+      </div>
+      <div id="board" class="mt-3 grid gap-4 lg:grid-cols-2"></div>
     </section>
   </main>
 
   <dialog id="detail" class="m-auto w-[min(40rem,calc(100%-2rem))] rounded-2xl p-0 shadow-xl">
     <div class="max-h-[85vh] overflow-y-auto p-6" id="detail-body"></div>
+  </dialog>
+
+  <dialog id="new-dialog" class="m-auto w-[min(44rem,calc(100%-2rem))] rounded-2xl p-0 shadow-xl">
+    <form id="new-form" class="grid max-h-[88vh] gap-4 overflow-y-auto p-6 md:grid-cols-2" novalidate>
+      <div class="flex items-center justify-between md:col-span-2"><h2 class="text-xl font-semibold">Walk-in booking</h2><button type="button" class="btn-ghost btn-sm" data-close aria-label="Close">✕</button></div>
+      <fieldset class="space-y-3 md:col-span-2">
+        <legend class="label">Guest</legend>
+        <div class="flex gap-4 text-sm">
+          <label class="flex items-center gap-2"><input type="radio" name="guestMode" value="existing" checked class="accent-sea-700"> Existing guest</label>
+          <label class="flex items-center gap-2"><input type="radio" name="guestMode" value="walkin" class="accent-sea-700"> New guest</label>
+        </div>
+        <div id="existing-guest" class="grid gap-3 sm:grid-cols-2">
+          <div><label class="label" for="guest-search">Find guest</label><input class="input" id="guest-search" placeholder="Type a name or email" autocomplete="off"></div>
+          <div><label class="label" for="guestId">Select guest</label><select class="input" id="guestId" name="guestId"><option value="">Type to search…</option></select></div>
+        </div>
+        <div id="walkin-guest" class="hidden grid gap-3 sm:grid-cols-3">
+          <div><label class="label" for="w-name">Full name</label><input class="input" id="w-name" name="name"></div>
+          <div><label class="label" for="w-email">Email</label><input class="input" id="w-email" name="email" type="email"></div>
+          <div><label class="label" for="w-phone">Mobile</label><input class="input" id="w-phone" name="phone" placeholder="09171234567"></div>
+        </div>
+      </fieldset>
+      <div><label class="label" for="n-cottage">Unit</label><select class="input" id="n-cottage" name="cottageId" required></select></div>
+      <div><label class="label" for="n-stay">Stay type</label>
+        <select class="input" id="n-stay" name="stayType"><option value="overnight">Overnight</option><option value="day">Day use</option></select></div>
+      <div><label class="label" for="n-in">Check-in</label><input class="input" type="date" id="n-in" name="checkIn" required></div>
+      <div><label class="label" for="n-out">Check-out</label><input class="input" type="date" id="n-out" name="checkOut" required></div>
+      <div><label class="label" for="n-guests">Guests</label><input class="input" type="number" id="n-guests" name="guests" min="1" value="2" required></div>
+      <div><label class="label" for="n-notes">Notes</label><input class="input" id="n-notes" name="notes" maxlength="500"></div>
+      <div id="quote-box" class="rounded-lg bg-sand-50 p-3 text-sm md:col-span-2" aria-live="polite">Fill in the unit and dates to see the price.</div>
+      <p data-form-error class="hidden rounded-lg bg-red-50 p-3 text-sm text-red-700 md:col-span-2" role="alert"></p>
+      <div class="md:col-span-2"><button class="btn-primary" type="submit">Create booking</button></div>
+    </form>
   </dialog>
 
   <script type="module" src="/js/desk.js"></script>
