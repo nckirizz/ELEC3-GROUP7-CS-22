@@ -62,6 +62,7 @@
   justify-content: center;
   width: 1.1rem;
   height: 1.1rem;
+  flex: none;
   margin-left: 0.3rem;
   border-radius: 9999px;
   background: var(--color-sea-100);
@@ -97,3 +98,16 @@
 .help-tip:hover::after, .help-tip:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
 .help-tip.tip-left::after { left: auto; right: -0.3rem; transform: translate(0, -4px); }
 .help-tip.tip-left:hover::after, .help-tip.tip-left:focus-visible::after { transform: translate(0, 0); }
+
+/* Line the "?" icon up with the text next to it (labels, titles, notes).
+   In the components layer so utilities such as "hidden" still win. */
+@layer components {
+  :where(h1, h2, h3, b, label, legend, p, summary):has(> .help-tip) {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    column-gap: 0.4rem;
+  }
+  :where(h1, h2, h3, b, label, legend, p, summary):has(> .help-tip) > .help-tip { margin-left: 0; }
+  .text-center:has(> .help-tip) { justify-content: center; }
+}

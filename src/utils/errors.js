@@ -54,6 +54,13 @@ class ConflictError extends AppError {
   }
 }
 
+/** Too many tries in a short time (wrong codes, resending too fast). */
+class TooManyRequestsError extends AppError {
+  constructor(message, details) {
+    super(message, 429, details);
+  }
+}
+
 /** An outside service (holiday API, weather API, Xendit) failed or timed out. */
 class ExternalServiceError extends AppError {
   constructor(service, message) {
@@ -71,4 +78,5 @@ export {
   BookingConflictError,
   ConflictError,
   ExternalServiceError,
+  TooManyRequestsError,
 };

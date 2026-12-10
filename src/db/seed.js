@@ -11,6 +11,7 @@ import { quoteStay } from '../services/pricing.js';
 import { Booking } from '../models/Booking.js';
 import { FALLBACK } from '../services/holidays.js';
 import { addDays, todayInManila } from '../utils/dates.js';
+import { splitName } from '../utils/names.js';
 
 // Test logins for the panel (shown in the README)
 const DEMO_ACCOUNTS = [
@@ -100,7 +101,11 @@ async function seed({ reset = true } = {}) {
       db.exec('DELETE FROM payments; DELETE FROM bookings; DELETE FROM cottages; DELETE FROM users; DELETE FROM sqlite_sequence;');
     }
 
-    const insertUser = db.prepare('INSERT INTO users (name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, ?)');
+    const userStatement = db.prepare('INSERT INTO users (name, first_name, last_name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    const insertUser = { run: (name, email, phone, hash, role) => {
+      const { firstName, lastName } = splitName(name);
+      return userStatement.run(name, firstName, lastName, email, phone, hash, role);
+    } };
     const ids = { owner: [], staff: [], guest: [] };
     DEMO_ACCOUNTS.forEach((a, i) => {
       ids[a.role].push(insertUser.run(a.name, a.email, a.phone, demoHashes[i], a.role).lastInsertRowid);

@@ -1,5 +1,6 @@
 // Request handling for sign-up, login and logout.
 import * as auth from '../services/authService.js';
+import * as signup from '../services/signupService.js';
 import { COOKIE_NAME } from '../middleware/auth.js';
 
 function setLoginCookie(res, user) {
@@ -11,10 +12,20 @@ function setLoginCookie(res, user) {
   });
 }
 
+/** Step 1 of sign-up: checks the form and sends a 6-digit code (202 = waiting for the code). */
 export async function register(req, res) {
-  const user = await auth.createUser(req.body || {}, 'guest');
+  res.status(202).json(await signup.startSignup(req.body || {}));
+}
+
+/** Step 2 of sign-up: the right code creates the account and logs the guest in. */
+export function verifyRegistration(req, res) {
+  const user = signup.verifySignup(req.body || {});
   setLoginCookie(res, user);
   res.status(201).json({ user });
+}
+
+export async function resendCode(req, res) {
+  res.json(await signup.resendCode(req.body || {}));
 }
 
 export async function login(req, res) {

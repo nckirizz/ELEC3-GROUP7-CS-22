@@ -1,10 +1,12 @@
 // User management for the owner (and walk-in guest accounts for staff).
 import { getDb } from '../db/index.js';
-import { createUser, publicUser, ROLES } from './authService.js';
+import {
+  createUser, publicUser, readName, ROLES,
+} from './authService.js';
 import {
   ForbiddenError, NotFoundError, ConflictError, ValidationError,
 } from '../utils/errors.js';
-import { requireString, requireEmail, optionalPhone } from '../utils/validate.js';
+import { requireEmail, optionalPhone } from '../utils/validate.js';
 
 function listUsers({ role, q, limit } = {}) {
   const where = [];
@@ -33,13 +35,14 @@ function updateUser(id, body) {
   const db = getDb();
   const row = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
   if (!row) throw new NotFoundError('User');
-  const merged = { name: row.name, email: row.email, phone: row.phone, ...body };
-  const name = requireString(merged, 'name', 'Full name', { min: 2, max: 80 });
+  const merged = { email: row.email, phone: row.phone, ...body };
+  if (merged.firstName === undefined && merged.lastName === undefined && merged.name === undefined) merged.name = row.name;
+  const { name, firstName, lastName } = readName(merged);
   const email = requireEmail(merged);
   const phone = optionalPhone(merged);
   const clash = db.prepare('SELECT id FROM users WHERE email = ? AND id != ?').get(email, id);
   if (clash) throw new ConflictError('Another account already uses this email');
-  db.prepare('UPDATE users SET name = ?, email = ?, phone = ? WHERE id = ?').run(name, email, phone, id);
+  db.prepare('UPDATE users SET name = ?, first_name = ?, last_name = ?, email = ?, phone = ? WHERE id = ?').run(name, firstName, lastName, email, phone, id);
   return publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id));
 }
 

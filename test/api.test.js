@@ -56,29 +56,118 @@ describe('basics', () => {
 });
 
 describe('auth', () => {
-  test('register creates a guest, hashes the password and sets an httpOnly cookie', async () => {
-    const res = await client(base).post('/api/auth/register', { name: 'New Guest', email: 'NEW@Test.ph', password: 'Beach2026' });
+  /** Sign-up is two steps: the form (202 + code), then the code (201 + account). */
+  async function signUp(c, body) {
+    const step1 = await c.post('/api/auth/register', body);
+    assert.equal(step1.status, 202);
+    return c.post('/api/auth/register/verify', { email: body.email, code: step1.body.demoCode });
+  }
+
+  test('sign-up: the code creates the guest, hashes the password and sets an httpOnly cookie', async () => {
+    const c = client(base);
+    const step1 = await c.post('/api/auth/register', { firstName: 'Ana Marie', lastName: 'Dela Cruz', email: 'NEW@Test.ph', password: 'Beach2026' });
+    assert.equal(step1.status, 202);
+    assert.equal(step1.body.delivery, 'demo'); // no email service in tests
+    assert.match(step1.body.demoCode, /^\d{6}$/);
+    assert.equal(getDb().prepare('SELECT COUNT(*) AS n FROM users WHERE email = ?').get('new@test.ph').n, 0, 'no account before the code');
+    const pending = getDb().prepare('SELECT code_hash FROM signup_codes WHERE email = ?').get('new@test.ph');
+    assert.notEqual(pending.code_hash, step1.body.demoCode, 'only a hash of the code is stored');
+
+    const res = await c.post('/api/auth/register/verify', { email: 'new@test.ph', code: step1.body.demoCode });
     assert.equal(res.status, 201);
     assert.equal(res.body.user.email, 'new@test.ph');
     assert.equal(res.body.user.role, 'guest');
+    assert.equal(res.body.user.firstName, 'Ana Marie');
+    assert.equal(res.body.user.lastName, 'Dela Cruz');
+    assert.equal(res.body.user.name, 'Ana Marie Dela Cruz');
     assert.match(res.headers.get('set-cookie'), /kubostay_token=.*HttpOnly/);
     const row = getDb().prepare('SELECT password_hash FROM users WHERE email = ?').get('new@test.ph');
-    assert.notEqual(row.password_hash, 'Beach2026');
     assert.match(row.password_hash, /^\$2[aby]\$/);
+    assert.equal(getDb().prepare('SELECT COUNT(*) AS n FROM signup_codes').get().n, 0, 'code is removed after use');
   });
 
-  test('register validates email and password (400)', async () => {
-    const bad = await client(base).post('/api/auth/register', { name: 'X Y', email: 'not-an-email', password: 'Beach2026' });
+  test('sign-up validates names, email and password (400)', async () => {
+    const c = client(base);
+    const noLast = await c.post('/api/auth/register', { firstName: 'Ana', lastName: '', email: 'x@test.ph', password: 'Beach2026' });
+    assert.equal(noLast.status, 400);
+    assert.equal(noLast.body.details.field, 'lastName');
+    const digits = await c.post('/api/auth/register', { firstName: 'Ana1', lastName: 'Cruz', email: 'x@test.ph', password: 'Beach2026' });
+    assert.equal(digits.body.details.field, 'firstName');
+    const bad = await c.post('/api/auth/register', { firstName: 'X', lastName: 'Y', email: 'not-an-email', password: 'Beach2026' });
     assert.equal(bad.status, 400);
     assert.equal(bad.body.details.field, 'email');
-    const weak = await client(base).post('/api/auth/register', { name: 'X Y', email: 'x@test.ph', password: 'short' });
+    const weak = await c.post('/api/auth/register', { firstName: 'X', lastName: 'Y', email: 'x@test.ph', password: 'short' });
     assert.equal(weak.status, 400);
     assert.match(weak.body.error, /at least 8/);
   });
 
-  test('duplicate email is a 409', async () => {
-    const res = await client(base).post('/api/auth/register', { name: 'Copy', email: 'guest@test.ph', password: 'Beach2026' });
+  test('duplicate email is a 409 before any code is sent', async () => {
+    const res = await client(base).post('/api/auth/register', { firstName: 'Copy', lastName: 'Cat', email: 'guest@test.ph', password: 'Beach2026' });
     assert.equal(res.status, 409);
+    assert.equal(getDb().prepare('SELECT COUNT(*) AS n FROM signup_codes').get().n, 0);
+  });
+
+  test('wrong code: tries left, then 429 after 5 wrong codes', async () => {
+    const c = client(base);
+    const step1 = await c.post('/api/auth/register', { firstName: 'Try', lastName: 'Hard', email: 'try@test.ph', password: 'Beach2026' });
+    const wrong = step1.body.demoCode === '000000' ? '111111' : '000000';
+    const first = await c.post('/api/auth/register/verify', { email: 'try@test.ph', code: wrong });
+    assert.equal(first.status, 400);
+    assert.equal(first.body.details.triesLeft, 4);
+    for (let i = 0; i < 3; i += 1) await c.post('/api/auth/register/verify', { email: 'try@test.ph', code: wrong });
+    const last = await c.post('/api/auth/register/verify', { email: 'try@test.ph', code: wrong });
+    assert.equal(last.status, 429);
+    // The pending sign-up is gone, so even the right code no longer works.
+    const late = await c.post('/api/auth/register/verify', { email: 'try@test.ph', code: step1.body.demoCode });
+    assert.equal(late.status, 400);
+  });
+
+  test('expired code is refused (boundary: 10 minutes)', async () => {
+    const c = client(base);
+    const step1 = await c.post('/api/auth/register', { firstName: 'Late', lastName: 'Guest', email: 'late@test.ph', password: 'Beach2026' });
+    getDb().prepare('UPDATE signup_codes SET expires_at = ? WHERE email = ?').run(Date.now() - 1, 'late@test.ph');
+    const res = await c.post('/api/auth/register/verify', { email: 'late@test.ph', code: step1.body.demoCode });
+    assert.equal(res.status, 400);
+    assert.equal(res.body.details.expired, true);
+  });
+
+  test('resend waits 30 seconds, then gives a new code and the old one stops working', async () => {
+    const c = client(base);
+    const step1 = await c.post('/api/auth/register', { firstName: 'Re', lastName: 'Send', email: 'resend@test.ph', password: 'Beach2026' });
+    const tooSoon = await c.post('/api/auth/register/resend', { email: 'resend@test.ph' });
+    assert.equal(tooSoon.status, 429);
+    getDb().prepare('UPDATE signup_codes SET sent_at = ? WHERE email = ?').run(Date.now() - 31000, 'resend@test.ph');
+    const again = await c.post('/api/auth/register/resend', { email: 'resend@test.ph' });
+    assert.equal(again.status, 200);
+    if (again.body.demoCode !== step1.body.demoCode) {
+      const old = await c.post('/api/auth/register/verify', { email: 'resend@test.ph', code: step1.body.demoCode });
+      assert.equal(old.status, 400);
+    }
+    const ok = await c.post('/api/auth/register/verify', { email: 'resend@test.ph', code: again.body.demoCode });
+    assert.equal(ok.status, 201);
+  });
+
+  test('with Brevo set up, the code is emailed and NOT shown in the response (mock.method)', async () => {
+    const { mailService } = await import('../src/services/mailer.js');
+    const sent = [];
+    mock.method(mailService, 'mode', () => 'email');
+    mock.method(mailService, 'send', async (msg) => { sent.push(msg); return { sent: true }; });
+    const res = await client(base).post('/api/auth/register', { firstName: 'Mail', lastName: 'Me', email: 'mail@test.ph', password: 'Beach2026' });
+    assert.equal(res.status, 202);
+    assert.equal(res.body.delivery, 'email');
+    assert.equal(res.body.demoCode, undefined);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].to, 'mail@test.ph');
+    assert.match(sent[0].text, /\b\d{6}\b/);
+  });
+
+  test('email service down gives a 503 and no code is left waiting', async () => {
+    const { mailService } = await import('../src/services/mailer.js');
+    mock.method(mailService, 'mode', () => 'email');
+    mock.method(mailService, 'send', async () => { throw new ExternalServiceError('Email'); });
+    const res = await client(base).post('/api/auth/register', { firstName: 'No', lastName: 'Mail', email: 'nomail@test.ph', password: 'Beach2026' });
+    assert.equal(res.status, 503);
+    assert.equal(getDb().prepare('SELECT COUNT(*) AS n FROM signup_codes WHERE email = ?').get('nomail@test.ph').n, 0);
   });
 
   test('wrong password is a 401 with a generic message', async () => {
@@ -88,7 +177,7 @@ describe('auth', () => {
   });
 
   test('new user can log in right after registering (panel live test)', async () => {
-    await client(base).post('/api/auth/register', { name: 'Panel Tester', email: 'panel@test.ph', password: 'Panel2026' });
+    await signUp(client(base), { firstName: 'Panel', lastName: 'Tester', email: 'panel@test.ph', password: 'Panel2026' });
     const res = await client(base).post('/api/auth/login', { email: 'panel@test.ph', password: 'Panel2026' });
     assert.equal(res.status, 200);
   });
