@@ -18,7 +18,7 @@
         <div>
           <p class="text-sm font-semibold uppercase tracking-widest text-sea-200">Lingayen beach, Pangasinan</p>
           <h1 class="mt-2 text-4xl font-bold text-white md:text-5xl">Your cottage is yours. No double bookings.</h1>
-          <p class="mt-4 max-w-prose text-sea-100">Pick your date, see which nipa huts and rooms are still free, and lock one in with a 30% down payment. Weekend and holiday rates are shown before you book.</p>
+          <p class="mt-4 max-w-prose text-sea-100">Pick a date, choose a free nipa hut or room, and book it.</p>
           <ul class="mt-6 grid gap-2 text-sm text-sea-100 sm:grid-cols-2">
             <li class="flex gap-2"><span aria-hidden="true">✓</span> Live availability per date</li>
             <li class="flex gap-2"><span aria-hidden="true">✓</span> Price breakdown per night</li>
@@ -85,8 +85,7 @@
             <label class="flex cursor-pointer gap-3">
               <input type="radio" name="paymentPlan" value="pay_now" class="mt-1 accent-sea-700" checked>
               <span>
-                <b class="block text-sm">Pay 30% now, cashless</b>
-                <span class="text-xs text-slate-600">Confirms your unit right away. The rest is paid at the resort.</span>
+                <b class="block text-sm">Pay 30% now, cashless <span class="help-tip" tabindex="0" role="img" aria-label="Confirms your unit right away. The rest is paid at the resort." data-tip="Confirms your unit right away. The rest is paid at the resort.">?</span></b>
               </span>
             </label>
             <div class="mt-2 flex flex-wrap gap-1.5 pl-7" role="radiogroup" aria-label="Payment method">
@@ -98,12 +97,11 @@
           <label class="flex cursor-pointer gap-3 rounded-xl border border-slate-300 p-3 has-checked:border-sea-600 has-checked:bg-sea-50">
             <input type="radio" name="paymentPlan" value="on_arrival" class="mt-1 accent-sea-700">
             <span>
-              <b class="block text-sm">Reserve now, pay on arrival</b>
-              <span class="text-xs text-slate-600">Pay at the front desk (cash, GCash, Maya or card) when you arrive. Please arrive by 2 PM on your check-in day.</span>
+              <b class="block text-sm">Reserve now, pay on arrival <span class="help-tip" tabindex="0" role="img" aria-label="Pay at the front desk (cash, GCash, Maya or card) when you arrive. Please arrive by 2 PM on your check-in day." data-tip="Pay at the front desk (cash, GCash, Maya or card) when you arrive. Please arrive by 2 PM on your check-in day.">?</span></b>
             </span>
           </label>
         </div>
-        <p id="pay-mode-note" class="mt-2 hidden rounded-lg bg-amber-50 p-2 text-xs text-amber-900"></p>
+        <p id="pay-mode-note" class="mt-2 hidden text-xs text-amber-800">Demo payment only, no real money <span class="help-tip tip-left" tabindex="0" role="img" aria-label="The online checkout is simulated for this class project. No real money is charged and no card or wallet details are asked for." data-tip="The online checkout is simulated for this class project. No real money is charged and no card or wallet details are asked for.">?</span></p>
       </fieldset>
       <div>
         <label class="label" for="notes">Notes for the front desk (optional)</label>

@@ -53,3 +53,47 @@
   & td { @apply px-3 py-2 align-top; }
 }
 @utility tab { @apply rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-sea-50 aria-selected:bg-sea-700 aria-selected:text-white; }
+
+/* "?" help icon: hover (or tap / keyboard focus) to read the explanation. */
+.help-tip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-left: 0.3rem;
+  border-radius: 9999px;
+  background: var(--color-sea-100);
+  color: var(--color-sea-800);
+  font: 700 0.7rem/1 var(--font-sans);
+  vertical-align: middle;
+  cursor: help;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.help-tip:hover, .help-tip:focus-visible { background: var(--color-sea-700); color: #fff; outline: none; }
+.help-tip::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  z-index: 60;
+  width: max-content;
+  max-width: 15rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.5rem;
+  background: var(--color-sea-950);
+  color: #fff;
+  font: 400 0.75rem/1.35 var(--font-sans);
+  text-align: left;
+  white-space: normal;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -4px);
+  transition: opacity 0.12s, transform 0.12s;
+}
+.help-tip:hover::after, .help-tip:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
+.help-tip.tip-left::after { left: auto; right: -0.3rem; transform: translate(0, -4px); }
+.help-tip.tip-left:hover::after, .help-tip.tip-left:focus-visible::after { transform: translate(0, 0); }

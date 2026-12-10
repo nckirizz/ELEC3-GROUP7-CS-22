@@ -1,7 +1,7 @@
 // Demo checkout (used when no Xendit test key is set). It shows what the
 // guest would see, then tells our server the payment succeeded or failed.
 import {
-  api, requireUser, renderNav, peso, formatDate, escapeHtml, toast, withBusy,
+  api, requireUser, renderNav, peso, formatDate, escapeHtml, toast, withBusy, tip,
 } from './common.js';
 
 const box = document.getElementById('checkout');
@@ -10,7 +10,7 @@ const paymentId = new URLSearchParams(location.search).get('payment');
 const METHODS = {
   gcash: { name: 'GCash', step: 'You would be sent to the GCash app to approve the payment.' },
   maya: { name: 'Maya', step: 'You would be sent to the Maya app to approve the payment.' },
-  card: { name: 'Credit/debit card', step: "You would enter your card on the payment provider's secure page, never on KuboStay." },
+  card: { name: 'Card', step: "Credit or debit card. You would enter your card on the payment provider's secure page, never on KuboStay." },
 };
 
 function render({ payment, booking }, method) {
@@ -30,10 +30,9 @@ function render({ payment, booking }, method) {
       <div class="grid grid-cols-3 gap-2">
         ${Object.entries(METHODS).map(([key, m]) => `
           <label class="cursor-pointer rounded-xl border border-slate-300 p-3 text-center text-sm font-semibold has-checked:border-sea-700 has-checked:bg-sea-50 has-focus-visible:outline-2 has-focus-visible:outline-sea-500">
-            <input type="radio" name="method" value="${key}" class="sr-only" ${key === method ? 'checked' : ''}>${m.name}
+            <input type="radio" name="method" value="${key}" class="sr-only" ${key === method ? 'checked' : ''}>${m.name} ${tip(m.step)}
           </label>`).join('')}
       </div>
-      <p id="method-step" class="mt-2 text-sm text-slate-600">${METHODS[method].step}</p>
     </fieldset>
 
     <div class="mt-6 grid gap-2">
@@ -41,9 +40,6 @@ function render({ payment, booking }, method) {
       <button class="btn-ghost" data-outcome="failed">Simulate a failed payment</button>
       <a class="btn-ghost" href="/my-bookings.html">Cancel and go back</a>
     </div>`;
-  box.querySelectorAll('input[name="method"]').forEach((input) => input.addEventListener('change', () => {
-    document.getElementById('method-step').textContent = METHODS[input.value].step;
-  }));
   box.querySelectorAll('[data-outcome]').forEach((button) => button.addEventListener('click', () => withBusy(button, 'Processing…', async () => {
     const chosen = box.querySelector('input[name="method"]:checked').value;
     try {
