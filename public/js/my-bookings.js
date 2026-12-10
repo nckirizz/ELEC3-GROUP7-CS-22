@@ -65,9 +65,161 @@ function paymentBlock(b) {
       <div class="mt-1 h-2 rounded-full bg-sand-100" role="progressbar" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100" aria-label="Paid">
         <div class="h-2 rounded-full bg-sea-600" style="width:${percent}%"></div>
       </div>
+      ${b.addonsTotal ? `<p class="mt-1 text-xs text-slate-500">Stay ${peso(b.stayTotal)} + extras ${peso(b.addonsTotal)}</p>` : ''}
       ${note}
     </div>`;
 }
+
+// ---------- payment proofs and cancellation requests ----------
+const proofDialog = document.getElementById('proof-dialog');
+const proofForm = document.getElementById('proof-form');
+const cancelDialog = document.getElementById('cancel-dialog');
+const cancelForm = document.getElementById('cancel-form');
+let current = null;
+
+/** Shows the latest proof and cancellation request on each card. */
+async function loadRequests(shown) {
+  await Promise.all(shown.filter((b) => b.status !== 'checked_out').map(async (b) => {
+    const box = list.querySelector(`[data-requests-box="${b.id}"]`);
+    if (!box) return;
+    const [{ proofs }, { request }] = await Promise.all([
+      api(`/bookings/${b.id}/proofs`).catch(() => ({ proofs: [] })),
+      api(`/bookings/${b.id}/cancellation`).catch(() => ({ request: null })),
+    ]);
+    const parts = [];
+    const proof = proofs[0];
+    if (proof?.status === 'pending') parts.push(`<p class="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">🕑 Payment proof of ${peso(proof.amount)} sent. Waiting for the front desk to check it.</p>`);
+    if (proof?.status === 'rejected') parts.push(`<p class="rounded-lg bg-red-50 p-2 text-sm text-red-800">Your payment proof was not accepted: ${escapeHtml(proof.note || '')}</p>`);
+    if (proof?.status === 'approved' && b.status !== 'cancelled') parts.push(`<p class="rounded-lg bg-emerald-50 p-2 text-sm text-emerald-800">✓ Payment proof of ${peso(proof.amount)} approved.</p>`);
+    if (request?.status === 'requested') parts.push(`<p class="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">🕑 Cancellation requested. Expected refund by policy: <b>${peso(request.policyRefund)}</b>.</p>`);
+    if (request?.status === 'approved') parts.push(`<p class="rounded-lg bg-sand-50 p-2 text-sm">Cancelled by the front desk. Refund: <b>${peso(request.refundAmount || 0)}</b>${request.refundMethod ? ` by ${escapeHtml(request.refundMethod)}` : ''}${request.refundReference ? ` (ref ${escapeHtml(request.refundReference)})` : ''}.</p>`);
+    if (request?.status === 'declined') parts.push(`<p class="rounded-lg bg-red-50 p-2 text-sm text-red-800">Cancellation request declined: ${escapeHtml(request.note || '')}</p>`);
+    box.innerHTML = parts.join('');
+  }));
+}
+
+proofForm.image.addEventListener('change', () => {
+  const file = proofForm.image.files[0];
+  const preview = document.getElementById('pf-preview');
+  if (!file) { preview.classList.add('hidden'); return; }
+  // A data: URL (not blob:) so the page's security policy allows the preview.
+  readFile(file).then((src) => { preview.src = src; preview.classList.remove('hidden'); }).catch(() => {});
+});
+
+const readFile = (file) => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(reader.result);
+  reader.onerror = () => reject(new Error('Could not read the file'));
+  reader.readAsDataURL(file);
+});
+
+proofForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearFormError(proofForm);
+  const file = proofForm.image.files[0];
+  if (!file) { showFormError(proofForm, { message: 'Choose the screenshot of your payment', body: { details: { field: 'image' } } }); return; }
+  if (file.size > 2.5 * 1024 * 1024) { showFormError(proofForm, { message: 'The screenshot must be 2.5 MB or smaller', body: { details: { field: 'image' } } }); return; }
+  await withBusy(proofForm.querySelector('[type=submit]'), 'Sending…', async () => {
+    try {
+      await api(`/bookings/${current.id}/proofs`, {
+        method: 'POST',
+        body: { method: proofForm.method.value, amount: Number(proofForm.amount.value), reference: proofForm.reference.value, image: await readFile(file) },
+      });
+      proofDialog.close();
+      toast('Proof sent. The front desk will check it soon.');
+      load();
+    } catch (err) { showFormError(proofForm, err); }
+  });
+});
+
+cancelForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearFormError(cancelForm);
+  await withBusy(cancelForm.querySelector('[type=submit]'), 'Sending…', async () => {
+    try {
+      await api(`/bookings/${current.id}/cancellation`, { method: 'POST', body: { reason: cancelForm.reason.value } });
+      cancelDialog.close();
+      toast('Cancellation request sent to the front desk');
+      load();
+    } catch (err) { showFormError(cancelForm, err); }
+  });
+});
+
+for (const d of [proofDialog, cancelDialog]) d.querySelector('[data-close]').addEventListener('click', () => d.close());
+
+async function openProof(id) {
+  current = bookings.find((b) => String(b.id) === String(id));
+  proofForm.reset();
+  clearFormError(proofForm);
+  document.getElementById('pf-preview').classList.add('hidden');
+  document.getElementById('proof-ref').textContent = current.ref;
+  proofForm.amount.value = current.status === 'pending' ? current.downPaymentRequired - current.amountPaid : current.balance;
+  proofForm.amount.max = current.balance;
+  proofDialog.showModal();
+}
+
+async function openCancel(id) {
+  current = bookings.find((b) => String(b.id) === String(id));
+  cancelForm.reset();
+  clearFormError(cancelForm);
+  document.getElementById('cancel-ref').textContent = current.ref;
+  const box = document.getElementById('cancel-policy');
+  box.innerHTML = 'Checking the refund policy…';
+  cancelDialog.showModal();
+  try {
+    const { policy, rules } = await api(`/bookings/${current.id}/cancellation`);
+    box.innerHTML = `<p>You paid <b>${peso(policy.paid)}</b>. Your check-in is in <b>${policy.daysBefore} day${policy.daysBefore === 1 ? '' : 's'}</b>.</p>
+      <p class="mt-1 text-base">Refund by policy: <b class="text-sea-800">${peso(policy.refund)}</b> (${policy.percent}%)</p>
+      <ul class="mt-2 list-disc pl-5 text-xs text-slate-600">${rules.map((r) => `<li>${escapeHtml(r)}</li>`).join('')}</ul>
+      <p class="mt-2 text-xs text-slate-600">The front desk reviews your request and sends the refund.</p>`;
+  } catch (err) { box.textContent = err.message; }
+}
+
+// ---------- reviews for finished stays ----------
+const STAR_WORDS = ['', 'Poor', 'Fair', 'Good', 'Very good', 'Excellent'];
+
+function reviewForm(id) {
+  return `<form class="rounded-xl border border-amber-200 bg-amber-50/60 p-4" data-review-form="${id}" novalidate>
+    <p class="text-sm font-semibold">How was your stay?</p>
+    <div class="star-input mt-1 flex flex-row-reverse justify-end gap-1 text-3xl" role="radiogroup" aria-label="Stars">
+      ${[5, 4, 3, 2, 1].map((n) => `<label class="cursor-pointer" title="${STAR_WORDS[n]}">
+        <input type="radio" name="rating" value="${n}" class="sr-only" aria-label="${n} star${n > 1 ? 's' : ''}, ${STAR_WORDS[n]}">★</label>`).join('')}
+    </div>
+    <textarea class="input mt-2" name="comment" rows="2" maxlength="600" placeholder="Tell other guests what you liked (optional)"></textarea>
+    <p data-form-error class="mt-2 hidden rounded-lg bg-red-50 p-2 text-sm text-red-700" role="alert"></p>
+    <button class="btn-primary btn-sm mt-2" type="submit">Post review</button>
+  </form>`;
+}
+
+function reviewShown(r) {
+  return `<div class="rounded-xl bg-sand-50 p-4 text-sm"><p><span class="text-amber-500">${'★'.repeat(r.rating)}</span><span class="text-slate-300">${'★'.repeat(5 - r.rating)}</span> <b>Your review</b></p>
+    ${r.comment ? `<p class="mt-1 text-slate-700">“${escapeHtml(r.comment)}”</p>` : ''}</div>`;
+}
+
+async function loadReviews() {
+  await Promise.all([...list.querySelectorAll('[data-review-box]')].map(async (box) => {
+    try {
+      const { review } = await api(`/bookings/${box.dataset.reviewBox}/review`);
+      box.innerHTML = review ? reviewShown(review) : reviewForm(box.dataset.reviewBox);
+    } catch { box.innerHTML = ''; }
+  }));
+}
+
+list.addEventListener('submit', async (e) => {
+  const reviewEl = e.target.closest('[data-review-form]');
+  if (!reviewEl) return;
+  e.preventDefault();
+  clearFormError(reviewEl);
+  const rating = reviewEl.querySelector('input[name="rating"]:checked')?.value;
+  if (!rating) { showFormError(reviewEl, { message: 'Tap the stars to rate your stay' }); return; }
+  await withBusy(reviewEl.querySelector('[type=submit]'), 'Posting…', async () => {
+    try {
+      const { review } = await api(`/bookings/${reviewEl.dataset.reviewForm}/review`, { method: 'POST', body: { rating: Number(rating), comment: reviewEl.comment.value } });
+      reviewEl.outerHTML = reviewShown(review);
+      toast('Thank you for your review!');
+    } catch (err) { showFormError(reviewEl, err); }
+  });
+});
 
 function payButtons(b) {
   const open = ['pending', 'confirmed'].includes(b.status) && b.balance > 0;
@@ -75,7 +227,7 @@ function payButtons(b) {
   const down = b.status === 'pending' ? b.downPaymentRequired - b.amountPaid : 0;
   return `
     <div class="mt-4 rounded-xl border border-sand-200 bg-sand-50 p-3">
-      <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Pay online${online.mode === 'simulated' ? ' (demo)' : ''}</p>
+      <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Pay online</p>
       <div class="mt-2 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Payment method">
         ${online.methods.map((m, i) => `<label class="cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold has-checked:border-sea-700 has-checked:bg-sea-700 has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-sea-500">
           <input type="radio" name="method-${b.id}" value="${m}" class="sr-only" ${i === 0 ? 'checked' : ''}>${METHOD_NAMES[m] || m}</label>`).join('')}
@@ -114,10 +266,16 @@ function card(b) {
       ${paymentBlock(b)}
       ${payButtons(b)}
       <div class="mt-4 flex flex-wrap gap-2">
-        ${editable ? `<button class="btn-ghost btn-sm" data-edit="${b.id}">Change dates</button><button class="btn-danger btn-sm" data-cancel="${b.id}">Cancel booking</button>` : ''}
+        ${editable ? `<button class="btn-ghost btn-sm" data-edit="${b.id}">Change dates</button>` : ''}
+        ${editable && b.amountPaid === 0 ? `<button class="btn-danger btn-sm" data-cancel="${b.id}">Cancel booking</button>` : ''}
+        ${['pending', 'confirmed'].includes(b.status) && b.amountPaid > 0 ? `<button class="btn-ghost btn-sm text-red-700!" data-request-cancel="${b.id}">Request cancellation</button>` : ''}
+        ${['pending', 'confirmed', 'checked_in'].includes(b.status) && b.balance > 0 ? `<button class="btn-ghost btn-sm" data-proof="${b.id}">Send payment proof</button>` : ''}
+        ${b.status !== 'cancelled' ? `<a class="btn-ghost btn-sm" href="/receipt.html?booking=${b.id}">${['confirmed', 'checked_in', 'checked_out'].includes(b.status) ? 'Receipt &amp; QR code' : 'Receipt'}</a>` : ''}
         <button class="btn-ghost btn-sm" data-payments="${b.id}" aria-expanded="false">Payment history</button>
       </div>
       <div class="mt-3 hidden" data-payments-box="${b.id}"></div>
+      <div class="mt-3 space-y-2 empty:hidden" data-requests-box="${b.id}"></div>
+      ${b.status === 'checked_out' ? `<div class="mt-4" data-review-box="${b.id}"><div class="h-20 animate-pulse rounded-xl bg-sand-100"></div></div>` : ''}
     </div>
   </article>`;
 }
@@ -154,6 +312,8 @@ function render() {
   }
   list.innerHTML = shown.map(card).join('');
   useFallbackImages();
+  if (tab === 'past') loadReviews();
+  loadRequests(shown);
 }
 
 async function load() {
@@ -171,6 +331,8 @@ document.querySelectorAll('[data-tab]').forEach((t) => t.addEventListener('click
 list.addEventListener('click', async (e) => {
   const t = e.target.closest('button');
   if (!t) return;
+  if (t.dataset.proof) { openProof(t.dataset.proof); return; }
+  if (t.dataset.requestCancel) { openCancel(t.dataset.requestCancel); return; }
   if (t.dataset.pay) {
     const method = list.querySelector(`input[name="method-${t.dataset.pay}"]:checked`)?.value;
     await withBusy(t, 'Opening checkout…', async () => {
@@ -206,7 +368,7 @@ list.addEventListener('click', async (e) => {
       const { payments } = await api(`/bookings/${t.dataset.payments}/payments`);
       box.innerHTML = payments.length
         ? `<ul class="divide-y divide-sand-200 rounded-lg border border-sand-200 text-sm">${payments.map((p) => `
-          <li class="flex flex-wrap justify-between gap-2 p-2"><span>${escapeHtml(p.methodName)} · ${p.source === 'online' ? 'online' : 'front desk'} · ${p.kind.replace('_', ' ')}<br><span class="font-mono text-xs text-slate-500">${escapeHtml(p.reference || '')}</span></span>
+          <li class="flex flex-wrap justify-between gap-2 p-2"><span>${escapeHtml(p.payerAccount || p.methodName)} · ${p.source === 'online' ? 'online' : 'front desk'} · ${p.kind.replace('_', ' ')}<br><span class="font-mono text-xs text-slate-500">${escapeHtml(p.reference || '')}</span></span>
           <span class="font-semibold">${peso(p.amount)} <span class="font-normal text-slate-500">(${p.status})</span></span></li>`).join('')}</ul>`
         : '<p class="text-sm text-slate-500">No payments yet.</p>';
     } catch (err) { box.innerHTML = `<p class="text-sm text-red-700">${escapeHtml(err.message)}</p>`; }
@@ -247,7 +409,7 @@ async function verifyReturn() {
     showBanner('Checking your payment…');
     try {
       const { payment } = await api(`/payments/online/${paid}/verify`, { method: 'POST' });
-      if (payment.status === 'paid') showBanner(`Payment received: ${peso(payment.amount)} by ${payment.methodName} (${payment.reference}). Your unit is confirmed.`);
+      if (payment.status === 'paid') showBanner(`Payment received: ${peso(payment.amount)} by ${payment.payerAccount || payment.methodName} (${payment.reference}).`);
       else showBanner(`Payment status: ${payment.status}. If you just paid, refresh in a minute.`);
     } catch (err) { showBanner(err.message, 'red'); }
   }
