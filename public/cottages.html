@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cottages · KuboStay</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="min-h-screen">
+  <header id="site-header" class="sticky top-0 z-40 border-b border-sand-200 bg-white/95 backdrop-blur"></header>
+  <main class="mx-auto max-w-6xl px-4 py-8">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div><h1 class="text-3xl font-semibold">Cottages, rooms and pavilions</h1>
+      <p class="text-sm text-slate-600">Rates shown to guests. Weekend (+20%) and holiday (+30%) surcharges are added automatically.</p></div>
+      <button id="add-btn" class="btn-primary">Add cottage</button>
+    </div>
+    <div class="table-wrap mt-6">
+      <table class="data-table">
+        <thead><tr><th>Code</th><th>Name</th><th>Type</th><th class="text-right">Capacity</th><th class="text-right">Day rate</th><th class="text-right">Overnight</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
+        <tbody id="rows" class="divide-y divide-sand-100"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <dialog id="cottage-dialog" class="m-auto w-[min(34rem,calc(100%-2rem))] rounded-2xl p-0 shadow-xl">
+    <form id="cottage-form" class="grid gap-3 p-6 sm:grid-cols-2" novalidate>
+      <h2 id="dialog-title" class="text-xl font-semibold sm:col-span-2">Add cottage</h2>
+      <div><label class="label" for="c-code">Code</label><input class="input" id="c-code" name="code" maxlength="12" placeholder="NIPA-11" required></div>
+      <div><label class="label" for="c-type">Type</label><select class="input" id="c-type" name="type"><option value="cottage">Nipa hut / cottage</option><option value="room">Room</option><option value="pavilion">Pavilion</option></select></div>
+      <div class="sm:col-span-2"><label class="label" for="c-name">Name</label><input class="input" id="c-name" name="name" required></div>
+      <div><label class="label" for="c-cap">Capacity (guests)</label><input class="input" type="number" min="1" id="c-cap" name="capacity" required></div>
+      <div class="flex items-end"><label class="flex items-center gap-2 text-sm"><input type="checkbox" id="c-active" name="isActive" class="accent-sea-700" checked> Open for booking</label></div>
+      <div><label class="label" for="c-day">Day rate (₱)</label><input class="input" type="number" min="0" id="c-day" name="dayRate" required></div>
+      <div><label class="label" for="c-night">Overnight rate (₱)</label><input class="input" type="number" min="0" id="c-night" name="overnightRate" required></div>
+      <div class="sm:col-span-2"><label class="label" for="c-desc">Description</label><textarea class="input" id="c-desc" name="description" rows="2" maxlength="300"></textarea></div>
+      <p data-form-error class="hidden rounded-lg bg-red-50 p-3 text-sm text-red-700 sm:col-span-2" role="alert"></p>
+      <div class="flex justify-end gap-2 sm:col-span-2"><button type="button" class="btn-ghost" data-close>Close</button><button type="submit" class="btn-primary">Save</button></div>
+    </form>
+  </dialog>
+  <script type="module" src="/js/cottages.js"></script>
+</body>
+</html>
