@@ -178,6 +178,7 @@ export function homeFor(user) {
 
 const NAV = [
   { href: '/', label: 'Book a cottage', roles: null },
+  { href: '/#about', label: 'About', roles: null },
   { href: '/my-bookings.html', label: 'My bookings', roles: ['guest'] },
   { href: '/desk.html', label: 'Front desk', roles: ['staff', 'owner'] },
   { href: '/cottages.html', label: 'Cottages', roles: ['owner'] },

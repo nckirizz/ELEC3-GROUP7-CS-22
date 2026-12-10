@@ -138,6 +138,8 @@ async function searchAvailability({ checkIn, checkOut, stayType, guests = 1 }) {
       type: cottage.type,
       capacity: cottage.capacity,
       description: cottage.description,
+      dayRate: cottage.day_rate,
+      overnightRate: cottage.overnight_rate,
       available: free && fitsGroup,
       reason: !fitsGroup ? `Fits up to ${cottage.capacity} guests` : !free ? 'Already booked for these dates' : null,
       quote: quoteStay({ cottage, checkIn, checkOut, stayType, holidays }),

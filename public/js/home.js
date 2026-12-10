@@ -34,8 +34,25 @@ function syncCheckout() {
   if (day || form.checkOut.value <= form.checkIn.value) form.checkOut.value = addDays(form.checkIn.value, 1);
   form.checkOut.min = addDays(form.checkIn.value, 1);
 }
-form.addEventListener('change', syncCheckout);
+form.addEventListener('change', (e) => {
+  syncCheckout();
+  if (e.target.name === 'kind') setType(e.target.value);
+  if (['budget', 'sort', 'onlyFree'].includes(e.target.name)) render();
+});
 syncCheckout();
+
+form.querySelectorAll('[data-step]').forEach((btn) => btn.addEventListener('click', () => {
+  const next = Math.min(100, Math.max(1, (Number(form.guests.value) || 1) + Number(btn.dataset.step)));
+  form.guests.value = next;
+}));
+
+/** Keeps the "Looking for" select and the All / Nipa huts / Rooms tabs in step. */
+function setType(type) {
+  typeFilter = type;
+  form.kind.value = type;
+  document.querySelectorAll('[data-type]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.type === type)));
+  render();
+}
 
 /** Groups units by category: "Kubo Pamilya" -> its 10 numbered huts. */
 function groupByCategory(list) {
@@ -61,13 +78,13 @@ function unitChips(g) {
     <p class="mb-1.5 text-xs font-medium text-slate-600">Choose a unit:</p>
     <div class="flex flex-wrap gap-1.5">${g.units.map((u) => {
       if (!u.available) {
-        return `<button type="button" disabled title="${escapeHtml(u.reason || 'Booked')}" class="cursor-not-allowed rounded-md border border-slate-200 bg-slate-100 px-2 py-1 text-xs text-slate-400 line-through">No. ${u.unitNo}</button>`;
+        return `<button type="button" disabled title="${escapeHtml(u.reason || 'Booked')}" class="cursor-not-allowed rounded-md border border-red-200 bg-red-50 px-2 py-1 text-xs text-red-400 line-through">No. ${u.unitNo}</button>`;
       }
       const on = u.id === chosen;
       return `<button type="button" data-unit="${u.id}" data-category="${escapeHtml(g.category)}" aria-pressed="${on}"
-        class="rounded-md border px-2 py-1 text-xs font-semibold ${on ? 'border-sea-700 bg-sea-700 text-white' : 'border-sea-300 bg-sea-50 text-sea-800 hover:bg-sea-100'}">No. ${u.unitNo}</button>`;
+        class="rounded-md border px-2 py-1 text-xs font-semibold ${on ? 'border-sea-700 bg-sea-700 text-white' : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'}">No. ${u.unitNo}</button>`;
     }).join('')}</div>
-    <p class="mt-1.5 flex gap-3 text-[11px] text-slate-500"><span><span class="mr-1 inline-block h-2 w-2 rounded-sm bg-sea-300"></span>Free</span><span><span class="mr-1 inline-block h-2 w-2 rounded-sm bg-slate-300"></span>Booked</span></p>
+    <p class="mt-1.5 flex gap-3 text-[11px] text-slate-500"><span><span class="mr-1 inline-block h-2 w-2 rounded-sm bg-emerald-400"></span>Free</span><span><span class="mr-1 inline-block h-2 w-2 rounded-sm bg-red-300"></span>Taken</span><span><span class="mr-1 inline-block h-2 w-2 rounded-sm bg-sea-700"></span>Your pick</span></p>
   </div>`;
 }
 
@@ -81,14 +98,22 @@ function cardHtml(g) {
   const chosen = g.units.find((u) => u.id === chosenUnit.get(g.category));
   const tooSmall = lastSearch && g.capacity < Number(lastSearch.guests);
   let badge = `<span class="badge bg-sand-100 text-slate-700">${g.units.length} unit${g.units.length > 1 ? 's' : ''}</span>`;
+  const blocked = lastSearch && !free.length;
   if (lastSearch) {
     badge = free.length
-      ? `<span class="badge bg-sea-100 text-sea-800">${free.length} of ${g.units.length} free</span>`
-      : `<span class="badge bg-slate-200 text-slate-700">${tooSmall ? 'Too small' : 'Fully booked'}</span>`;
+      ? `<span class="badge bg-emerald-100 text-emerald-800">${free.length} of ${g.units.length} free</span>`
+      : `<span class="badge ${tooSmall ? 'bg-amber-100 text-amber-900' : 'bg-red-100 text-red-800'}">${tooSmall ? 'Too small' : 'Fully booked'}</span>`;
   }
+  const bigger = tooSmall ? groupByCategory(items).filter((x) => x.capacity >= Number(lastSearch.guests)).map((x) => x.category) : [];
+  const ribbon = !blocked ? '' : tooSmall
+    ? `<div class="absolute inset-x-0 bottom-0 bg-amber-500/95 px-4 py-2 text-sm font-semibold text-white">👥 Too small for ${lastSearch.guests} guests · fits ${g.capacity}</div>`
+    : `<div class="absolute inset-x-0 bottom-0 bg-red-600/95 px-4 py-2 text-sm font-semibold text-white">✕ Fully booked on these dates</div>`;
+  const whyNot = !blocked ? '' : tooSmall
+    ? `<div class="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><b>Can't book:</b> your group of ${lastSearch.guests} is bigger than this type (up to ${g.capacity}).${bigger.length ? ` Try <b>${bigger.map(escapeHtml).join('</b> or <b>')}</b>.` : ' Try splitting into two units.'}</div>`
+    : `<div class="mt-4 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800"><b>Can't book:</b> all ${g.units.length} units are taken for these dates. Try other dates or another type.</div>`;
   return `
-    <article class="card flex flex-col overflow-hidden ${lastSearch && !free.length ? 'opacity-70' : ''}">
-      ${cottageImage(g)}
+    <article class="card flex flex-col overflow-hidden ${blocked ? (tooSmall ? 'border-amber-300' : 'border-red-300') : ''}">
+      <div class="relative ${blocked ? '[&_img]:grayscale-[60%]' : ''}">${cottageImage(g)}${ribbon}</div>
       <div class="flex flex-1 flex-col p-5">
       <div class="flex items-start justify-between gap-3">
         <div>
@@ -106,10 +131,10 @@ function cardHtml(g) {
             <ul class="mt-1 space-y-0.5">${quote.lines.map((l) => `<li class="flex justify-between"><span>${formatDate(l.date, { weekday: 'short', month: 'short', day: 'numeric' })} · ${escapeHtml(l.rule)}</span><span>${peso(l.amount)}</span></li>`).join('')}</ul></details>` : ''}
         </div>`
         : `<div class="mt-3 flex justify-between rounded-lg bg-sand-50 p-3 text-sm"><span>Day use <b>${peso(sample.dayRate)}</b></span><span>Overnight <b>${peso(sample.overnightRate)}</b></span></div>`}
-      ${unitChips(g)}
+      ${tooSmall ? '' : unitChips(g)}
       ${lastSearch ? (chosen
         ? `<button class="btn-primary mt-4" data-book="${chosen.id}">Book ${escapeHtml(g.category)} No. ${chosen.unitNo}</button>`
-        : `<p class="mt-4 text-sm font-medium text-slate-600">${tooSmall ? `Fits up to ${g.capacity} guests` : 'All units are booked for these dates'}</p>`) : ''}
+        : whyNot) : ''}
       </div>
     </article>`;
 }
@@ -139,12 +164,32 @@ function useFallbackImages(container) {
   });
 }
 
+/** Rate per day or per night of a type, for the budget filter and sorting. */
+function rateOf(g) {
+  const st = lastSearch ? lastSearch.stayType : stayType();
+  return Number(st === 'day' ? g.first.dayRate : g.first.overnightRate) || 0;
+}
+const canBook = (g) => g.units.some((u) => u.available);
+
 function render() {
-  const groups = groupByCategory(items.filter((c) => !typeFilter || c.type === typeFilter));
-  if (lastSearch) groups.sort((a, b) => Number(b.units.some((u) => u.available)) - Number(a.units.some((u) => u.available)));
-  results.innerHTML = groups.length
+  const budget = Number(form.budget.value) || Infinity;
+  const onlyFree = form.onlyFree.checked && lastSearch;
+  let groups = groupByCategory(items.filter((c) => !typeFilter || c.type === typeFilter));
+  const all = groups.length;
+  groups = groups.filter((g) => rateOf(g) <= budget && (!onlyFree || canBook(g)));
+  const sorters = {
+    'price-asc': (a, b) => rateOf(a) - rateOf(b),
+    'price-desc': (a, b) => rateOf(b) - rateOf(a),
+    'size-desc': (a, b) => b.capacity - a.capacity,
+  };
+  if (sorters[form.sort.value]) groups.sort(sorters[form.sort.value]);
+  // Bookable types always come first once dates are chosen.
+  if (lastSearch) groups.sort((a, b) => Number(canBook(b)) - Number(canBook(a)));
+  const hidden = all - groups.length;
+  results.innerHTML = (groups.length
     ? groups.map(cardHtml).join('')
-    : '<p class="col-span-full rounded-xl bg-white p-6 text-center text-slate-600">Nothing matches this filter.</p>';
+    : '<p class="col-span-full rounded-xl bg-white p-6 text-center text-slate-600">Nothing matches your choices. Try a higher budget or another type.</p>')
+    + (hidden && groups.length ? `<p class="col-span-full text-center text-sm text-slate-500">${hidden} type${hidden > 1 ? 's' : ''} hidden by your budget or filters.</p>` : '');
   useFallbackImages(results);
 }
 
@@ -221,11 +266,7 @@ form.addEventListener('submit', async (e) => {
 });
 
 document.querySelectorAll('[data-type]').forEach((tab) => {
-  tab.addEventListener('click', () => {
-    typeFilter = tab.dataset.type;
-    document.querySelectorAll('[data-type]').forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
-    render();
-  });
+  tab.addEventListener('click', () => setType(tab.dataset.type));
 });
 
 results.addEventListener('click', (e) => {
