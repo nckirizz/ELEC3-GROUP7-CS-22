@@ -21,6 +21,22 @@ const METHOD_NAMES = { cash: 'Cash', gcash: 'GCash', maya: 'Maya', card: 'Card',
 // Xendit's payment channel names -> ours
 const XENDIT_CHANNELS = { GCASH: 'gcash', PAYMAYA: 'maya', MAYA: 'maya', CREDIT_CARD: 'card', DEBIT_CARD: 'card' };
 
+/**
+ * Example cards and e-wallets for the test-mode checkout (no Xendit key).
+ * They work like the test cards of real payment providers: the masked number
+ * decides the result, and nothing is ever charged. Full card numbers are
+ * never asked for or stored.
+ */
+const TEST_ACCOUNTS = [
+  { id: 'visa-4242', method: 'card', brand: 'Visa', label: 'Visa •••• 4242', holder: 'Primary card', outcome: 'paid' },
+  { id: 'mc-5454', method: 'card', brand: 'Mastercard', label: 'Mastercard •••• 5454', holder: 'Credit card', outcome: 'paid' },
+  { id: 'visa-0002', method: 'card', brand: 'Visa', label: 'Visa •••• 0002', holder: 'Expired debit card', outcome: 'failed', reason: 'Your bank declined this card. Try another card.' },
+  { id: 'gcash-4567', method: 'gcash', brand: 'GCash', label: 'GCash · 0917 ••• 4567', holder: 'Main wallet', outcome: 'paid' },
+  { id: 'gcash-1100', method: 'gcash', brand: 'GCash', label: 'GCash · 0918 ••• 1100', holder: 'Low balance', outcome: 'failed', reason: 'Not enough GCash balance. Cash in or use another account.' },
+  { id: 'maya-7788', method: 'maya', brand: 'Maya', label: 'Maya · 0920 ••• 7788', holder: 'Main wallet', outcome: 'paid' },
+  { id: 'maya-3300', method: 'maya', brand: 'Maya', label: 'Maya · 0921 ••• 3300', holder: 'Low balance', outcome: 'failed', reason: 'Not enough Maya balance. Cash in or use another account.' },
+];
+
 function paymentJson(row) {
   return {
     id: row.id,
@@ -34,6 +50,7 @@ function paymentJson(row) {
     kind: row.kind,
     status: row.status,
     reference: row.reference,
+    payerAccount: row.payer_account || null,
     checkoutUrl: row.status === 'pending' ? row.checkout_url : undefined,
     receivedBy: row.received_by_name || null,
     createdAt: row.created_at,
@@ -202,6 +219,7 @@ function getCheckout(actor, paymentId) {
     payment,
     booking: getBookingById(row.id),
     mode: onlineMode(),
+    accounts: TEST_ACCOUNTS.map(({ outcome, reason, ...a }) => a),
   };
 }
 
@@ -214,20 +232,38 @@ function simulateOnlinePayment(actor, paymentId, body = {}) {
   const row = getBookingRow(payment.booking_id);
   if (actor.role === 'guest' && row.guest_id !== actor.id) throw new ForbiddenError();
   if (payment.status !== 'pending') throw new ConflictError(`This payment is already ${payment.status}`);
-  const outcome = requireOneOf(body, 'outcome', 'Outcome', ['paid', 'failed']);
-  const method = body.method ? requireOneOf(body, 'method', 'Payment method', ONLINE_METHODS) : payment.method;
+  // The chosen example account decides the result (like a provider's test cards).
+  // The older { outcome } form is still accepted.
+  let account = null;
+  let outcome;
+  let method;
+  if (body.account !== undefined) {
+    account = TEST_ACCOUNTS.find((a) => a.id === body.account);
+    if (!account) throw new ValidationError('Choose a card or e-wallet account', { field: 'account' });
+    ({ outcome, method } = account);
+  } else {
+    outcome = requireOneOf(body, 'outcome', 'Outcome', ['paid', 'failed']);
+    method = body.method ? requireOneOf(body, 'method', 'Payment method', ONLINE_METHODS) : payment.method;
+  }
+  const label = account ? account.label : null;
 
   if (outcome === 'failed') {
-    db.prepare("UPDATE payments SET status = 'failed', method = ? WHERE id = ?").run(method, paymentId);
+    db.prepare("UPDATE payments SET status = 'failed', method = ?, payer_account = ? WHERE id = ?").run(method, label, paymentId);
   } else {
     db.transaction(() => {
       applyToBooking(db, getBookingRow(payment.booking_id), payment.amount);
-      const reference = `SIM-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
-      db.prepare("UPDATE payments SET status = 'paid', method = ?, reference = ?, paid_at = datetime('now') WHERE id = ?")
-        .run(method, reference, paymentId);
+      const reference = `TXN-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+      db.prepare("UPDATE payments SET status = 'paid', method = ?, reference = ?, payer_account = ?, paid_at = datetime('now') WHERE id = ?")
+        .run(method, reference, label, paymentId);
     })();
   }
-  return { payment: getPayment(paymentId), booking: getBookingById(payment.booking_id) };
+  return {
+    payment: getPayment(paymentId),
+    booking: getBookingById(payment.booking_id),
+    result: outcome === 'paid'
+      ? { ok: true, message: 'Payment successful' }
+      : { ok: false, message: account?.reason || 'The payment did not go through.' },
+  };
 }
 
 /**
@@ -274,6 +310,7 @@ export {
   getPayment,
   startOnlinePayment,
   simulateOnlinePayment,
+  TEST_ACCOUNTS,
   getCheckout,
   onlineStatus,
   onlineMode,

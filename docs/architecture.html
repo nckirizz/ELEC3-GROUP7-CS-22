@@ -61,6 +61,8 @@
     th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
     th { color: var(--muted); font-weight: 600; }
     @media (max-width: 600px) { .arrow { transform: rotate(90deg); width: 100%; text-align: center; } }
+  .embedded .top { display: none; }
+  .embedded body { background: #fff; }
   </style>
 </head>
 <body>
@@ -146,7 +148,9 @@
         <div class="box"><h3>Nager.Date <span class="pill live">Live</span></h3><p>PH public holidays for holiday rates. No key. Cached 12 h; a built-in list is used if the API is down.</p></div>
         <div class="box"><h3>Open-Meteo <span class="pill live">Live</span></h3><p>16-day Lingayen forecast shown on the booking page. No key. Cached 30 min.</p></div>
         <div class="box"><h3>Xendit (test mode) <span class="pill inactive">Inactive</span></h3><p>Hosted checkout for GCash, Maya and cards. Switches on when a <code>xnd_development_</code> key is set; live keys are refused.</p></div>
-        <div class="box"><h3>Demo checkout <span class="pill sim">Simulated</span></h3><p>Used while there is no Xendit key: <code>checkout.html</code> lets the guest choose GCash, Maya or card and simulate success or failure. Labelled "no real money"; asks for no card or wallet details.</p></div>
+        <div class="box"><h3>Test-mode checkout <span class="pill sim">Simulated</span></h3><p>Used while there is no Xendit key: <code>checkout.html</code> lets the guest choose GCash, Maya or card and an example account (e.g. Visa •••• 4242). The account decides the result, like a provider's test cards; •••• 0002 is declined. Shows a processing screen and a printable receipt. No money moves.</p></div>
+        <div class="box"><h3>Front desk tools <span class="pill live">Live</span></h3><p>Today view (check-in/out), reservation queue (approvals, payment proofs, cancellations and refunds), unit calendar, signed QR codes on printable receipts, owner-editable rates and seasons.</p></div>
+        <div class="box"><h3>Extras, reviews, activity <span class="pill live">Live</span></h3><p>Add-ons priced by the server and added to the 30%; 1–5 star reviews after check-out; a live activity feed built from the booking events.</p></div>
       </div>
     </section>
 
@@ -223,5 +227,6 @@
       </section>
     </div>
   </div>
+  <script src="/js/embed.js"></script>
 </body>
 </html>

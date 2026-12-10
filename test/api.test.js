@@ -556,7 +556,7 @@ describe('payment options: pay now (cashless) or pay on arrival', () => {
     assert.equal(paid.body.payment.status, 'paid');
     assert.equal(paid.body.payment.method, 'maya');
     assert.equal(paid.body.payment.source, 'online');
-    assert.match(paid.body.payment.reference, /^SIM-/);
+    assert.match(paid.body.payment.reference, /^TXN-/);
     assert.equal(paid.body.booking.status, 'confirmed');
 
     const again = await guest.post(`/api/payments/online/${start.body.paymentId}/simulate`, { outcome: 'paid' });

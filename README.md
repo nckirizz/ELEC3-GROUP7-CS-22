@@ -4,7 +4,7 @@ Online cottage and room reservations for Lingayen beach resorts: live availabili
 
 **Live URL:** https://kubostay.onrender.com · **Architecture page:** `/architecture` · **ELEC3 Case Study CS-22 · Group 7**
 
-![Node](https://img.shields.io/badge/node-22%2B-2f928e) ![Express](https://img.shields.io/badge/express-5-1f5e5d) ![Tests](https://img.shields.io/badge/tests-131%20passing-1a7f4e)
+![Node](https://img.shields.io/badge/node-22%2B-2f928e) ![Express](https://img.shields.io/badge/express-5-1f5e5d) ![Tests](https://img.shields.io/badge/tests-157%20passing-1a7f4e)
 
 ---
 
@@ -46,6 +46,21 @@ Business rules:
 - **Down payment.** 30% (rounded up) confirms a booking. Check-in needs a confirmed booking on or after the check-in date, so for pay-on-arrival guests the front desk uses **Collect & check in**. Check-out needs the balance at ₱0.
 - **Demo login.** The login page has one-click buttons for the owner, front desk and guest sample accounts.
 - **Sign-up with an email code (OTP).** Guests enter first name, last name, email and password, then type the 6-digit code sent to their email. The account is only created after the right code. The code is stored as a hash, expires in 10 minutes, allows 5 wrong tries, and a new one can be sent every 30 seconds. Without an email service key the site runs in a labelled **demo mode** that shows the code on screen.
+- **Add extras when booking.** Grill set, videoke, electric fan, extra mattress, life vests, ice bucket and banana boat rides, with + and − buttons. The server prices them from the database, adds them to the total and to the 30% down payment, and keeps them when dates change.
+- **Reviews and star ratings.** After check-out a guest can rate the stay (1 to 5 stars) and comment once. Average stars show on every cottage type, and the About page lists recent reviews with a star breakdown.
+- **Activity feed** (owner and front desk). A live list of bookings, payments (including declined ones), check-ins and outs, reviews and new guests, with today's totals. It refreshes every 10 seconds and can be filtered.
+- **Checkout with saved accounts.** The guest picks GCash, Maya or card and chooses an account from a list (for example *Visa •••• 4242*). A processing screen is shown, then a printable receipt with a `TXN-` reference, or a clear "declined" message with *Try another account*.
+- **Pages.** About (resort info and reviews) and *How it's built* (architecture and the AI comparison in one page with tabs).
+- **Front desk tabs.** *Today* shows arrivals, in-house guests and departures in three columns with one-click **Collect & check in**, **Check in** and **Check out**. *Queue* lists what needs a decision. *Calendar* shows every unit for 1 week, 2 weeks or a month: green available, amber pending, red reserved or in-house, gray unavailable (past or closed); click a green cell to book it, a colored one to open the booking. *All bookings* and *Unit board* as before.
+- **Walk-in reservations.** *+ Walk-in booking* registers a guest who arrives without an online booking (new or existing guest) and opens the payment form right away.
+- **QR code check-in.** Every confirmed reservation gets a QR code on its printable receipt. It holds a signed check-in code (booking ref + HMAC), so codes cannot be guessed. The desk scans it with *Scan QR* (camera where the browser supports it, a USB scanner, or typing the code), or by opening the QR link on a phone.
+- **Digital reservation receipt.** Booking reference, guest details, unit, dates, charges (stay, entrance fees, extras), payments and balance; *Print or save as PDF*.
+- **Payment proof.** A guest who pays by GCash, Maya or bank transfer uploads the screenshot and reference number. The desk approves it (it becomes a payment and can confirm the booking) or rejects it with a reason. Files are checked to be real PNG/JPEG/WebP pictures up to 2.5 MB.
+- **Cancellation and refunds.** Bookings without payments are cancelled right away. With payments the guest sends a request; the policy suggests the refund (7+ days before check-in: 100%, 3 to 6 days: 50%, less than 3 days: none) and the desk approves with the refund method and reference, or declines with a reason.
+- **Reservation queue.** Pending reservations to approve or decline, payment proofs to check and cancellation requests, with a count on the *Queue* tab.
+- **Automatic and seasonal pricing.** Price = unit rate per date + the highest surcharge for that date (weekend, holiday or a season the owner sets, e.g. *Summer peak 03-15 to 05-31 +15%*) + entrance fee per guest + extras. The owner edits all of it under *Cottages → Rates and seasons*; the About page explains it to guests.
+- **Activity log for the owner.** Every staff action (payments, check-ins, approvals, refunds, rate changes, QR scans) is listed with who did it; filter *Done by: Staff and owner*.
+- **Roles.** Three roles are enough for one resort: **owner** (acts as the admin: cottages, rates, users, reports, everything the desk can do), **staff** (front desk) and **guest**. A separate admin role would only matter for a system serving many resorts.
 - **Money trail.** Bookings with payments cannot be deleted (cancel instead). Cottages with bookings cannot be deleted (set inactive).
 
 ## 4. Tech stack
@@ -74,7 +89,7 @@ Built-in Node.js modules used: `node:sqlite` (database), `fs`, `fs/promises`, `p
 
 ## 5. System architecture
 
-Full page: **`/architecture`** on the live site, or [`docs/architecture.html`](docs/architecture.html).
+Full page: **How it's built** (`/project.html`) or **`/architecture.html`** on the live site, or [`docs/architecture.html`](docs/architecture.html).
 
 ```mermaid
 flowchart TB
@@ -153,6 +168,23 @@ All responses are JSON. Errors always look like `{ "error": "message" }` (plus `
 | POST | `/api/auth/register` | Sign-up step 1: check the form and send a 6-digit code | `{firstName,lastName,email,phone?,password}` | `202 {"email":"...","delivery":"email"\|"demo","resendInSeconds":30}` / `400` / `409` | public |
 | POST | `/api/auth/register/verify` | Sign-up step 2: the code creates the account and logs in | `{email,code}` | `201 {"user":{...,"firstName":"Ana","lastName":"Cruz"}}` / `400` wrong or expired / `429` after 5 wrong codes | public |
 | POST | `/api/auth/register/resend` | Send a new code (every 30 s at most) | `{email}` | `200` / `429` | public |
+| GET | `/api/addons` | List of extras and prices | – | `{"addons":[{"id":1,"code":"GRILL","price":150,"maxQty":3}]}` | public |
+| GET | `/api/reviews` | Latest reviews | `?category=&minRating=&limit=` | `{"reviews":[{"rating":5,"comment":"...","guestName":"Ana C."}]}` | public |
+| GET | `/api/reviews/summary` | Average stars overall and per type | – | `{"overall":{"average":4.2,"count":143},"byCategory":{...},"stars":{...}}` | public |
+| GET | `/api/bookings/:id/review` | The review of one stay (or null) | – | `{"review":{...}}` | guest who owns it, staff |
+| POST | `/api/bookings/:id/review` | Rate a finished stay | `{rating:1-5,comment?}` | `201` / `409` not checked out or already reviewed / `403` | guest who owns it |
+| GET | `/api/activity` | Activity feed | `?group=bookings\|payments\|stays\|reviews\|guests&after=&limit=` | `{"activity":[...],"today":{"collected":33031}}` | owner, staff |
+| GET | `/api/rates` | Weekend/holiday %, seasons, entrance fee | – | `{"weekendPercent":20,"seasons":[...],"entranceFee":{"day":50,"overnight":50}}` | public |
+| PUT | `/api/rates` | Save rates and seasons | same shape | `200` / `400` | owner |
+| GET | `/api/queue` | Reservation queue | – | `{"reservations":[...],"proofs":[...],"cancellations":[...],"counts":{...}}` | owner, staff |
+| GET | `/api/calendar` | Units × days with stays | `?from=YYYY-MM-DD&days=14` | `{"days":[...],"units":[...],"bookings":[{"state":"pending"\|"reserved"}]}` | owner, staff |
+| POST | `/api/bookings/:id/approve` / `decline` | Accept or decline a pending reservation | `{reason}` for decline | `200` / `409` | owner, staff |
+| GET | `/api/bookings/:id/receipt` | Reservation receipt (+ QR SVG once confirmed) | – | `{"booking":{...},"payments":[...],"qr":{"code","link","svg"}}` | guest who owns it, staff |
+| GET | `/api/bookings/scan` | Open a booking from a scanned QR code | `?code=KS-0123A.xxxx` | `200` / `400` invalid code | owner, staff |
+| POST | `/api/bookings/:id/proofs` | Send a payment screenshot | `{amount,method:"gcash"\|"maya"\|"bank",reference,image:"data:image/png;base64,..."}` | `201` / `400` / `409` | guest who owns it |
+| POST | `/api/proofs/:id/approve` / `reject` | Check a payment proof | `{note}` for reject | `200` / `409` | owner, staff |
+| GET / POST | `/api/bookings/:id/cancellation` | Refund policy preview / request cancellation | `{reason?}` | `{"policy":{"percent":100,"refund":1080}}` / `201` | guest who owns it |
+| POST | `/api/cancellations/:id/approve` / `decline` | Process a cancellation | `{refundAmount?,refundMethod,refundReference}` / `{note}` | `200` / `400` | owner, staff |
 | POST | `/api/auth/login` | Log in | `{email,password}` | `{"user":{...}}` / `401` | public |
 | POST | `/api/auth/logout` | Log out | – | `204` | any |
 | GET | `/api/auth/me` | Current user | – | `{"user":{...}}` or `{"user":null}` | public |
@@ -165,7 +197,7 @@ All responses are JSON. Errors always look like `{ "error": "message" }` (plus `
 | GET | `/api/quote` | Price for one cottage | query `cottageId, stayType, checkIn, checkOut?` | `{"quote":{"lines":[...],"total":3600}}` | public |
 | GET | `/api/bookings` | List (guests: own only). Filters `?status=a,b&date=&checkIn=&departing=&unpaid=1&q=`, sorting `?sort=checkIn\|guest\|cottage\|status\|balance&dir=asc\|desc`, `?page=&limit=` | – | `{"total":416,"page":1,"bookings":[...]}` | logged in |
 | GET | `/api/bookings/:id` | One booking | – | `{"booking":{...}}` / `403` / `404` | owner of booking, staff, owner |
-| POST | `/api/bookings` | Create booking | `{cottageId,stayType,checkIn,checkOut?,guests,notes?,paymentPlan:"pay_now"\|"on_arrival",guestId (staff)}` | `201 {"booking":{"status":"pending"},"quote":{...}}` / `409 {"error":"...","details":{"suggestion":{...}}}` | logged in |
+| POST | `/api/bookings` | Create booking | `{cottageId,stayType,checkIn,checkOut?,guests,notes?,paymentPlan:"pay_now"\|"on_arrival",addons?:[{id,quantity}],guestId (staff)}` | `201 {"booking":{"status":"pending"},"quote":{...}}` / `409 {"error":"...","details":{"suggestion":{...}}}` | logged in |
 | PUT | `/api/bookings/:id` | Change dates/cottage/guests/notes (re-priced) | same fields | `{"booking":{...}}` | guest (pending), staff, owner |
 | DELETE | `/api/bookings/:id` | Delete booking with no payments | – | `204` / `409` | staff, owner |
 | POST | `/api/bookings/:id/cancel` | Cancel | – | `{"booking":{"status":"cancelled"}}` | guest (pending), staff, owner |
@@ -177,7 +209,7 @@ All responses are JSON. Errors always look like `{ "error": "message" }` (plus `
 | GET | `/api/payments` | Payments list (`?status&method&from&to`) | – | `{"payments":[...]}` | staff, owner |
 | GET | `/api/payments/online/status` | Which online payment is on | – | `{"enabled":true,"mode":"simulated","methods":["gcash","maya","card"]}` | public |
 | GET | `/api/payments/online/:id` | Checkout details | – | `{"payment":{...},"booking":{...},"mode":"simulated"}` | guest who owns it, staff |
-| POST | `/api/payments/online/:id/simulate` | Demo checkout result (only without a Xendit key) | `{outcome:"paid"\|"failed",method?}` | `{"payment":{"status":"paid","reference":"SIM-..."},"booking":{"status":"confirmed"}}` / `409` | guest who owns it |
+| POST | `/api/payments/online/:id/simulate` | Test-mode checkout: pay with one of the example accounts (only without a Xendit key) | `{account:"visa-4242"}` (or the older `{outcome,method}`) | `{"payment":{"status":"paid","reference":"SIM-..."},"booking":{"status":"confirmed"}}` / `409` | guest who owns it |
 | POST | `/api/payments/online/:id/verify` | Re-check invoice with Xendit | – | `{"payment":{"status":"paid"}}` | logged in |
 | POST | `/api/payments/xendit/webhook` | Xendit callback (token checked) | Xendit invoice JSON | `{"received":true,"status":"paid"}` / `403` | Xendit |
 | GET | `/api/reports/occupancy` | Occupancy per day (`?from&to`) | – | `{"averageRate":31.7,"days":[...]}` | owner |
@@ -205,7 +237,7 @@ Status codes used: 200, 201, 204, 400, 401, 403, 404, 409, 500, 503.
 All three are called **from the server only**, with a timeout (5 s, Xendit 10 s). A failure never crashes the system:
 - **Holidays.** Cached 12 hours. If the API fails, a built-in list of 2026–2027 regular holidays is used. *Nager.Date has announced that v3 ends on 31 January 2027; switch to its newer version after that.*
 - **Weather.** Cached 30 minutes. If the API fails, the page shows "Weather unavailable… You can still book" and the route returns `503 {"error": ...}`.
-- **Online payment has three modes.** With a Xendit **test** key: Xendit's hosted checkout (test mode). Without a key: a **demo checkout** on our own site, clearly labelled *simulated, no real money*, so the flow can be shown in class; it asks for no card or wallet details. With `ONLINE_PAYMENTS=off`: online payment is hidden and guests pay on arrival.
+- **Online payment has three modes.** With a Xendit **test** key: Xendit's hosted checkout (test mode). Without a key: KuboStay's own checkout in **test mode** (a small *Test mode* tag is shown). The guest picks one of the example accounts; like a provider's test cards, the account decides the result (*Visa •••• 0002* and the low-balance wallets are declined). No money moves and no full card or wallet number is ever asked for or stored. With `ONLINE_PAYMENTS=off`: online payment is hidden and guests pay on arrival.
 - **Xendit.** Stays *Inactive* until a test key is set; live keys are refused. The amount always comes from the database. A payment is marked paid only after the server asks Xendit for the invoice status. A webhook alone is not trusted, and the browser redirect is not trusted.
 
 **Turning on Xendit test mode:** create a free Xendit account → switch the dashboard to **Test mode** → Settings → API keys → generate a secret key with *Money-in write* permission → set `XENDIT_SECRET_KEY`. For the webhook: Settings → Webhooks → Invoices paid → `https://YOUR-SERVICE.onrender.com/api/payments/xendit/webhook`, then copy the verification token to `XENDIT_WEBHOOK_TOKEN`. Also set `PUBLIC_URL`. No real money moves in test mode.
@@ -249,10 +281,10 @@ The first start loads the sample data automatically when the database is empty.
 | `NODE_ENV` | no | `production` | Turns on secure cookies |
 | `JWT_SECRET` | **yes in production** | long random string | Signs login tokens |
 | `DB_PATH` | no | `data/kubostay.db` | SQLite file location |
-| `PUBLIC_URL` | for Xendit | `https://kubostay.onrender.com` | Return links after checkout |
+| `PUBLIC_URL` | recommended | `https://kubostay.onrender.com` | Return links after checkout and the link inside each QR code (otherwise taken from the request) |
 | `XENDIT_SECRET_KEY` | no | `xnd_development_...` | Turns on online test payments |
 | `XENDIT_WEBHOOK_TOKEN` | with Xendit | from Xendit dashboard | Verifies webhook calls |
-| `ONLINE_PAYMENTS` | no | `off` | Hides online payment when there is no Xendit key (the demo checkout is on by default) |
+| `ONLINE_PAYMENTS` | no | `off` | Hides online payment when there is no Xendit key (the test-mode checkout is on by default) |
 | `BREVO_API_KEY` | no | `xkeysib-...` | Emails the sign-up code. Blank = demo mode (code shown on screen) |
 | `MAIL_FROM` | with Brevo | `you@gmail.com` | Sender address, verified in Brevo (Senders) |
 | `MAIL_FROM_NAME` | no | `KuboStay` | Sender name in the email |
@@ -265,6 +297,11 @@ erDiagram
   users ||--o{ payments : "receives (received_by)"
   cottages ||--o{ bookings : "is booked"
   bookings ||--o{ payments : "has"
+  bookings ||--o{ booking_addons : "has extras"
+  addons ||--o{ booking_addons : "is chosen"
+  bookings ||--o| reviews : "is rated"
+  bookings ||--o{ payment_proofs : "has screenshots"
+  bookings ||--o{ cancellation_requests : "may have"
   users {
     int id PK
     text name
@@ -349,7 +386,7 @@ Pictures: each type uses `public/img/cottages/<type-name>.jpg` (for example `kub
 npm test
 ```
 
-131 tests in 8 files with the Node.js built-in test runner (`node:test` + `node:assert`). Output saved with `npm test > docs/test-results.txt`, see [`docs/test-results.txt`](docs/test-results.txt).
+157 tests in 10 files with the Node.js built-in test runner (`node:test` + `node:assert`). Output saved with `npm test > docs/test-results.txt`, see [`docs/test-results.txt`](docs/test-results.txt).
 
 | File | Covers |
 |---|---|
@@ -359,6 +396,8 @@ npm test
 | `test/external-apis.test.js` | Nager.Date, Open-Meteo and Xendit with **`mock.fn()` fake fetch**: resolved and rejected Promises, cache, shared in-flight request, fallback, timeout, bad reply, test-key rules, webhook token |
 | `test/events.test.js` | EventEmitter + `fs.appendFile` callback writes the audit log |
 | `test/api.test.js` | Starts the app on a test port and calls the endpoints with **`fetch`**: 200/201/204, validation 400, 401, 403, not found 404, double booking 409, payments (cash, Maya, card), pay now vs pay on arrival, demo checkout (paid, failed, someone else's), full-balance payment, sorting and filters, check-in/out, Xendit webhook with **`mock.method()`**, reports, CSV |
+| `test/desk.test.js` | Rates and seasons (owner only, bad values, season across New Year, guest count changes the price), receipt + QR (signed code, made-up code refused, 403s), payment proofs (approve becomes a payment, not-a-picture, too much, one at a time, reject reason), cancellation policy boundaries (7/3 days) and refunds, queue approve/decline, calendar, activity filtered by staff |
+| `test/features.test.js` | Checkout accounts (paid, declined, low balance, unknown 400), add-ons (server pricing, 30% includes extras, limits, kept on date change), reviews (once only, only after check-out, 403 for others, summary), activity feed (messages, filters, 401/403) |
 | `test/db-migration.test.js` | An old database file upgrades itself (new columns, payment methods, first and last names) without losing rows |
 | `test/seed-and-recursion.test.js` | 20+ users per role and records per table, no double bookings in the seed, hashed passwords, recursive next-free-date search |
 
@@ -380,7 +419,7 @@ Free-tier limits we ran into:
 
 ## 14. AI slop vs. engineered comparison
 
-The unreviewed version is in [`ai-slop/`](ai-slop/), generated from one short prompt and kept as is. It is never deployed. The live **Compare** page (`/compare.html`) shows the screenshots side by side.
+The unreviewed version is in [`ai-slop/`](ai-slop/), generated from one short prompt and kept as is. It is never deployed. The live **How it's built** page (`/project.html`, tab *AI vs. our build*) shows the screenshots side by side; `/compare.html` redirects there.
 
 | Main screen | AI slop | Engineered |
 |---|---|---|
@@ -399,7 +438,7 @@ The unreviewed version is in [`ai-slop/`](ai-slop/), generated from one short pr
 | Accessibility | No labels, low contrast | Labels, focus rings, `aria-live`, keyboard dialogs |
 | Responsiveness | Fixed 1100 px | Mobile-first Tailwind, collapsible menu |
 | Performance | No caching | Cached holidays/weather, parallel requests, built CSS |
-| Tests | None | 131 `node:test` tests |
+| Tests | None | 157 `node:test` tests |
 | Documentation | None | README, endpoint table, architecture page |
 
 ## 15. AI usage disclosure

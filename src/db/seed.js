@@ -12,6 +12,8 @@ import { Booking } from '../models/Booking.js';
 import { FALLBACK } from '../services/holidays.js';
 import { addDays, todayInManila } from '../utils/dates.js';
 import { splitName } from '../utils/names.js';
+import { TEST_ACCOUNTS } from '../services/paymentService.js';
+import { describe } from '../services/activityService.js';
 
 // Test logins for the panel (shown in the README)
 const DEMO_ACCOUNTS = [
@@ -20,6 +22,16 @@ const DEMO_ACCOUNTS = [
   { name: 'Liza Fernandez', email: 'guest@kubostay.test', password: 'Guest1234', role: 'guest', phone: '09171230003' },
 ];
 const SAMPLE_PASSWORD = 'Password123';
+
+const SAMPLE_RATES = {
+  settings: {
+    weekend_pct: 20, holiday_pct: 30, fee_day: 50, fee_overnight: 50,
+  },
+  seasons: [
+    { name: 'Summer peak', startMd: '03-15', endMd: '05-31', percent: 15 },
+    { name: 'Holiday season', startMd: '12-20', endMd: '01-05', percent: 10 },
+  ],
+};
 
 const FIRST = ['Juan', 'Maria', 'Jose', 'Ana', 'Pedro', 'Carmela', 'Ramon', 'Teresa', 'Miguel', 'Lourdes', 'Paolo', 'Kristine',
   'Rafael', 'Angelica', 'Dennis', 'Jasmine', 'Noel', 'Patricia', 'Arnel', 'Bea', 'Joel', 'Camille', 'Ronald', 'Diana',
@@ -98,8 +110,15 @@ async function seed({ reset = true } = {}) {
 
   const run = db.transaction(() => {
     if (reset) {
-      db.exec('DELETE FROM payments; DELETE FROM bookings; DELETE FROM cottages; DELETE FROM users; DELETE FROM sqlite_sequence;');
+      db.exec('DELETE FROM payment_proofs; DELETE FROM cancellation_requests; DELETE FROM reviews; DELETE FROM booking_addons; DELETE FROM activity; DELETE FROM signup_codes; DELETE FROM payments; DELETE FROM bookings; DELETE FROM cottages; DELETE FROM users; DELETE FROM sqlite_sequence;');
     }
+
+    // Sample rates: weekend +20%, holiday +30%, two seasons and a ₱50 entrance fee per guest.
+    const saveSetting = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
+    for (const [k, v] of Object.entries(SAMPLE_RATES.settings)) saveSetting.run(k, String(v));
+    db.exec('DELETE FROM seasons');
+    const addSeason = db.prepare('INSERT INTO seasons (name, start_md, end_md, percent) VALUES (?, ?, ?, ?)');
+    for (const x of SAMPLE_RATES.seasons) addSeason.run(x.name, x.startMd, x.endMd, x.percent);
 
     const userStatement = db.prepare('INSERT INTO users (name, first_name, last_name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, ?, ?, ?)');
     const insertUser = { run: (name, email, phone, hash, role) => {
@@ -126,9 +145,11 @@ async function seed({ reset = true } = {}) {
     });
 
     const insertBooking = db.prepare(
-      `INSERT INTO bookings (ref, guest_id, cottage_id, check_in, check_out, stay_type, guests, total_amount, amount_paid, status, notes, created_by, created_at, checked_in_at, checked_out_at, payment_plan)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO bookings (ref, guest_id, cottage_id, check_in, check_out, stay_type, guests, total_amount, amount_paid, status, notes, created_by, created_at, checked_in_at, checked_out_at, payment_plan, addons_total)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
+    const addonRows = db.prepare('SELECT * FROM addons WHERE is_active = 1').all();
+    const insertAddon = db.prepare('INSERT INTO booking_addons (booking_id, addon_id, quantity, unit_price) VALUES (?, ?, ?, ?)');
     const insertPayment = db.prepare(
       `INSERT INTO payments (booking_id, amount, method, source, kind, status, reference, received_by, created_at, paid_at)
        VALUES (?, ?, ?, ?, ?, 'paid', ?, ?, ?, ?)`,
@@ -144,9 +165,10 @@ async function seed({ reset = true } = {}) {
       const online = kind === 'down_payment' && rand() < 0.45;
       const method = online ? pick(['gcash', 'gcash', 'maya', 'card']) : pick(['cash', 'cash', 'cash', 'gcash', 'maya', 'card', 'bank']);
       const res = insertPayment.run(bookingId, amount, method, online ? 'online' : 'desk', kind, null, online ? null : staffId, `${day} 09:00:00`, `${day} ${10 + Math.floor(rand() * 8)}:15:00`);
-      const prefix = online ? 'SIM-' : { gcash: 'GC', maya: 'MY', card: 'CD', bank: 'BK' }[method];
+      const prefix = online ? 'TXN-' : { gcash: 'GC', maya: 'MY', card: 'CD', bank: 'BK' }[method];
       const reference = method === 'cash' && !online ? `OR-${String(res.lastInsertRowid).padStart(6, '0')}` : `${prefix}${Math.floor(1e9 + rand() * 9e9)}`;
-      db.prepare('UPDATE payments SET reference = ? WHERE id = ?').run(reference, res.lastInsertRowid);
+      const account = online ? pick(TEST_ACCOUNTS.filter((x) => x.method === method && x.outcome === 'paid')).label : null;
+      db.prepare('UPDATE payments SET reference = ?, payer_account = ? WHERE id = ?').run(reference, account, res.lastInsertRowid);
       paymentCount += 1;
     }
 
@@ -162,11 +184,20 @@ async function seed({ reset = true } = {}) {
         // Featured cottages get a confirmed arrival today for the check-in demo.
         if (isFeatured && checkIn < today && addDays(checkIn, length) > today) checkIn = today;
         const checkOut = addDays(checkIn, length);
-        const quote = quoteStay({ cottage, checkIn, checkOut, stayType, holidays });
-        const down = Booking.computeDownPayment(quote.total);
+        const guests = Math.max(1, Math.min(cottage.capacity, Math.ceil(cottage.capacity * (0.4 + rand() * 0.6))));
+        const quote = quoteStay({ cottage, checkIn, checkOut, stayType, guests, holidays });
+        // About a third of bookings have extras (grill set, videoke, life vests...).
+        const extras = [];
+        if (rand() < 0.35) {
+          for (const addon of addonRows) {
+            if (rand() < 0.3) extras.push({ addon, quantity: 1 + Math.floor(rand() * Math.min(addon.max_qty, 4)) });
+          }
+        }
+        const addonsTotal = extras.reduce((sum, e) => sum + e.quantity * e.addon.price, 0);
+        const total = quote.total + addonsTotal;
+        const down = Booking.computeDownPayment(total);
         const guestId = pick(ids.guest);
         const staffId = pick(ids.staff.slice(0, 8));
-        const guests = Math.max(1, Math.min(cottage.capacity, Math.ceil(cottage.capacity * (0.4 + rand() * 0.6))));
         // A booking is always made before its stay and never in the future.
         let createdAt = addDays(checkIn, -(3 + Math.floor(rand() * 20)));
         if (createdAt > today) createdAt = addDays(today, -Math.floor(rand() * 14));
@@ -179,19 +210,21 @@ async function seed({ reset = true } = {}) {
         else status = roll < 0.55 ? 'confirmed' : roll < 0.92 ? 'pending' : 'cancelled';
         if (isFeatured && checkIn === today) status = 'confirmed';
 
-        if (status === 'checked_out') paid = quote.total;
-        else if (status === 'checked_in' || status === 'confirmed') paid = rand() < 0.25 ? quote.total : down;
+        if (status === 'checked_out') paid = total;
+        else if (status === 'checked_in' || status === 'confirmed') paid = rand() < 0.25 ? total : down;
 
         const ref = `KS-${String(refCounter).padStart(4, '0')}${String.fromCharCode(65 + (refCounter % 26))}`;
         refCounter += 1;
         const res = insertBooking.run(
-          ref, guestId, cottage.id, checkIn, checkOut, stayType, guests, quote.total, paid, status, pick(notes), staffId,
+          ref, guestId, cottage.id, checkIn, checkOut, stayType, guests, total, paid, status, pick(notes), staffId,
           `${createdAt} 08:30:00`,
           status === 'checked_in' || status === 'checked_out' ? `${checkIn} 14:05:00` : null,
           status === 'checked_out' ? `${addDays(checkOut, stayType === 'day' ? -1 : 0)} 11:40:00` : null,
           // Unpaid upcoming bookings: most guests chose to pay on arrival.
           status === 'pending' && rand() < 0.7 ? 'on_arrival' : 'pay_now',
+          addonsTotal,
         );
+        for (const e of extras) insertAddon.run(res.lastInsertRowid, e.addon.id, e.quantity, e.addon.price);
         bookingCount += 1;
         if (paid > 0) {
           const downDay = addDays(createdAt, 1) > today ? createdAt : addDays(createdAt, 1);
@@ -207,6 +240,85 @@ async function seed({ reset = true } = {}) {
       }
     }
 
+    // Reviews: most guests who checked out left stars and a short comment.
+    const COMMENTS = {
+      5: ['Very clean and the staff were so helpful. We will be back!', 'Perfect spot for our family, near the water and very relaxing.',
+        'Booking online was easy and our kubo was ready when we arrived.', 'Sulit! The sunset view from our hut was amazing.',
+        'Kids loved the beach. The grill set and videoke made the night.', 'Fast check-in, friendly front desk, clean comfort rooms.'],
+      4: ['Good place, a bit crowded on the weekend but still fun.', 'Nice hut and fair price. Wish there were more parking slots.',
+        'Clean and cool at night. The fan helped a lot.', 'Great for barkada trips. Will book the bigger hut next time.'],
+      3: ['Okay for the price. The comfort room needed more cleaning.', 'Nice beach but it was very hot at noon. Bring a fan.'],
+      2: ['Our hut was not ready at 2 PM, we waited almost an hour.'],
+    };
+    const RATINGS = [5, 5, 5, 5, 4, 4, 4, 3, 5, 2];
+    const insertReview = db.prepare('INSERT INTO reviews (booking_id, guest_id, cottage_id, rating, comment, created_at) VALUES (?, ?, ?, ?, ?, ?)');
+    let reviewCount = 0;
+    for (const b of db.prepare("SELECT id, guest_id, cottage_id, check_out FROM bookings WHERE status = 'checked_out'").all()) {
+      if (rand() > 0.6) continue;
+      const rating = pick(RATINGS);
+      const comment = rand() < 0.85 ? pick(COMMENTS[rating] || COMMENTS[4]) : '';
+      insertReview.run(b.id, b.guest_id, b.cottage_id, rating, comment, `${b.check_out} 16:${String(10 + Math.floor(rand() * 40))}:00`);
+      reviewCount += 1;
+    }
+
+    // Reservation queue: most pay-on-arrival reservations were already approved by the
+    // front desk; a few still wait. Two guests asked to cancel a paid booking.
+    const ownerId = ids.owner[0];
+    for (const b of db.prepare("SELECT id FROM bookings WHERE status = 'pending' AND check_in > ?").all(addDays(today, 3))) {
+      if (rand() < 0.8) db.prepare("UPDATE bookings SET approved_at = datetime('now', '-1 day'), approved_by = ? WHERE id = ?").run(pick(ids.staff.slice(0, 8)) || ownerId, b.id);
+    }
+    const toCancel = db.prepare("SELECT id, check_in, amount_paid FROM bookings WHERE status = 'confirmed' AND check_in > ? ORDER BY check_in LIMIT 2").all(addDays(today, 4));
+    const reasons = ['Our family trip was moved to next month.', 'Typhoon warning in our area, we cannot travel.'];
+    toCancel.forEach((b, i) => {
+      const days = Math.round((new Date(b.check_in) - new Date(today)) / 86400000);
+      const percent = days >= 7 ? 100 : days >= 3 ? 50 : 0;
+      db.prepare('INSERT INTO cancellation_requests (booking_id, reason, policy_percent, policy_refund) VALUES (?, ?, ?, ?)')
+        .run(b.id, reasons[i], percent, Math.floor((b.amount_paid * percent) / 100));
+    });
+
+    // Activity feed: the last few days of bookings, payments and check-ins.
+    const since = addDays(today, -4);
+    const rows = db.prepare(`
+      SELECT b.ref, b.check_in, b.payment_plan, b.created_at, b.checked_in_at, b.created_by,
+             g.name AS guest_name, c.category, c.unit_no
+      FROM bookings b JOIN users g ON g.id = b.guest_id JOIN cottages c ON c.id = b.cottage_id
+      WHERE b.created_at >= ? OR b.checked_in_at >= ?`).all(since, since);
+    const events = [];
+    for (const r of rows) {
+      const booking = {
+        guestName: r.guest_name, cottageCategory: r.category, cottageUnitNo: r.unit_no, checkIn: r.check_in, paymentPlan: r.payment_plan,
+      };
+      if (r.created_at >= since) events.push({ type: 'booking.created', at: r.created_at, ref: r.ref, booking });
+      if (r.checked_in_at && r.checked_in_at >= since && r.checked_in_at <= `${today} 23:59`) {
+        events.push({ type: 'booking.check-in', at: r.checked_in_at, ref: r.ref, booking, actor: r.created_by });
+      }
+    }
+    const pays = db.prepare(`
+      SELECT p.amount, p.method, p.source, p.payer_account, p.paid_at, p.received_by, b.ref, g.name AS guest_name
+      FROM payments p JOIN bookings b ON b.id = p.booking_id JOIN users g ON g.id = b.guest_id
+      WHERE p.status = 'paid' AND p.paid_at >= ?`).all(since);
+    const methodNames = { cash: 'Cash', gcash: 'GCash', maya: 'Maya', card: 'Card', bank: 'Bank transfer' };
+    for (const p of pays) {
+      events.push({
+        type: p.source === 'online' ? 'payment.online' : 'payment.received',
+        at: p.paid_at,
+        ref: p.ref,
+        booking: { guestName: p.guest_name },
+        payment: { amount: p.amount, methodName: methodNames[p.method], payerAccount: p.payer_account },
+        actor: p.received_by,
+      });
+    }
+    events.sort((a, b) => a.at.localeCompare(b.at));
+    const staffName = db.prepare('SELECT name, role FROM users WHERE id = ?');
+    const insertActivity = db.prepare('INSERT INTO activity (type, message, booking_ref, actor_name, actor_role, amount, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    for (const e of events.slice(-80)) {
+      const actor = e.actor ? staffName.get(e.actor) : null;
+      // created_at is stored in UTC like datetime('now'); sample times are Manila time (UTC+8).
+      const utc = new Date(`${e.at.replace(' ', 'T')}+08:00`).toISOString().slice(0, 19).replace('T', ' ');
+      const byStaff = actor && actor.role !== 'guest';
+      insertActivity.run(e.type, describe(e), e.ref, byStaff ? `${actor.name} (${actor.role})` : null, byStaff ? actor.role : null, e.payment?.amount ?? null, utc);
+    }
+
     return {
       owners: ids.owner.length,
       staff: ids.staff.length,
@@ -214,6 +326,8 @@ async function seed({ reset = true } = {}) {
       cottages: cottages.length,
       bookings: bookingCount,
       payments: paymentCount,
+      reviews: reviewCount,
+      activity: Math.min(events.length, 80),
     };
   });
 

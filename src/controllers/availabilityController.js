@@ -19,5 +19,7 @@ export async function search(req, res) {
 
 export async function quote(req, res) {
   const stay = readStayQuery(req.query);
-  res.json({ quote: await bookings.getQuote({ ...stay, cottageId: requireId(req.query.cottageId, 'Cottage') }) });
+  const guests = req.query.guests ? Number(req.query.guests) : 0;
+  if (!Number.isInteger(guests) || guests < 0) throw new ValidationError('Number of guests must be a whole number');
+  res.json({ quote: await bookings.getQuote({ ...stay, guests, cottageId: requireId(req.query.cottageId, 'Cottage') }) });
 }

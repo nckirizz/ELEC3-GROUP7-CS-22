@@ -57,4 +57,26 @@ class HolidayRule extends RateRule {
   }
 }
 
-export { RateRule, WeekendRule, HolidayRule };
+/**
+ * A season set by the owner, e.g. "Summer peak" from 03-15 to 05-31.
+ * Dates are month-day, so the season repeats every year. A season can
+ * cross New Year (12-20 to 01-05).
+ */
+class SeasonRule extends RateRule {
+  constructor(name, multiplier, startMd, endMd) {
+    super(name, multiplier);
+    this.startMd = startMd;
+    this.endMd = endMd;
+  }
+
+  appliesTo(date) {
+    const md = date.slice(5);
+    return this.startMd <= this.endMd
+      ? md >= this.startMd && md <= this.endMd
+      : md >= this.startMd || md <= this.endMd;
+  }
+}
+
+export {
+  RateRule, WeekendRule, HolidayRule, SeasonRule,
+};

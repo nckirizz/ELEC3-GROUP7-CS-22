@@ -55,11 +55,15 @@ function toJson(row) {
     length: booking.length,
     guests: row.guests,
     totalAmount: row.total_amount,
+    addonsTotal: row.addons_total || 0,
+    stayTotal: row.total_amount - (row.addons_total || 0),
     downPaymentRequired: booking.downPaymentRequired,
     amountPaid: row.amount_paid,
     balance: booking.balance,
     status: row.status,
     notes: row.notes,
+    approvedAt: row.approved_at || null,
+    refundedAmount: row.refunded_amount || 0,
     createdAt: row.created_at,
     checkedInAt: row.checked_in_at,
     checkedOutAt: row.checked_out_at,
@@ -113,11 +117,11 @@ function checkDateWindow(checkIn, today = todayInManila()) {
 }
 
 /** Price quote for one cottage (uses the holiday API). */
-async function getQuote({ cottageId, checkIn, checkOut, stayType }) {
+async function getQuote({ cottageId, checkIn, checkOut, stayType, guests }) {
   const cottage = getCottageOrFail(cottageId);
   checkStayDates(checkIn, checkOut, stayType);
   const holidays = await holidayService.getHolidaySet(checkIn, checkOut);
-  return quoteStay({ cottage, checkIn, checkOut, stayType, holidays });
+  return quoteStay({ cottage, checkIn, checkOut, stayType, guests, holidays });
 }
 
 /** Every active cottage with an available flag and a quote for the dates. */
@@ -142,7 +146,7 @@ async function searchAvailability({ checkIn, checkOut, stayType, guests = 1 }) {
       overnightRate: cottage.overnight_rate,
       available: free && fitsGroup,
       reason: !fitsGroup ? `Fits up to ${cottage.capacity} guests` : !free ? 'Already booked for these dates' : null,
-      quote: quoteStay({ cottage, checkIn, checkOut, stayType, holidays }),
+      quote: quoteStay({ cottage, checkIn, checkOut, stayType, guests, holidays }),
     };
   });
 }
@@ -190,8 +194,10 @@ async function createBooking(actor, body) {
   checkDateWindow(input.checkIn);
 
   // await: the holiday API call runs before we save anything
+  const extras = readAddons(body.addons);
   const holidays = await holidayService.getHolidaySet(input.checkIn, input.checkOut);
   const quote = quoteStay({ cottage, ...input, holidays });
+  const total = quote.total + extras.total;
 
   const db = getDb();
   // The conflict check and insert run in one transaction, so two people
@@ -202,14 +208,15 @@ async function createBooking(actor, body) {
     }
     const result = db
       .prepare(
-        `INSERT INTO bookings (ref, guest_id, cottage_id, check_in, check_out, stay_type, guests, total_amount, notes, created_by, payment_plan)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO bookings (ref, guest_id, cottage_id, check_in, check_out, stay_type, guests, total_amount, addons_total, notes, created_by, payment_plan)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(newRef(), guestId, input.cottageId, input.checkIn, input.checkOut, input.stayType, input.guests, quote.total, input.notes, actor.id, input.paymentPlan);
+      .run(newRef(), guestId, input.cottageId, input.checkIn, input.checkOut, input.stayType, input.guests, total, extras.total, input.notes, actor.id, input.paymentPlan);
+    saveAddons(db, result.lastInsertRowid, extras.lines);
     return result.lastInsertRowid;
   });
   const id = insert();
-  return { booking: getBookingById(id), quote };
+  return { booking: getBookingById(id), quote: { ...quote, addonsTotal: extras.total, grandTotal: total } };
 }
 
 function getBookingRow(id) {
@@ -219,7 +226,49 @@ function getBookingRow(id) {
 }
 
 function getBookingById(id) {
-  return toJson(getBookingRow(id));
+  const booking = toJson(getBookingRow(id));
+  booking.addons = getDb().prepare(
+    `SELECT a.id, a.code, a.name, a.icon, ba.quantity, ba.unit_price AS unitPrice, ba.quantity * ba.unit_price AS subtotal
+     FROM booking_addons ba JOIN addons a ON a.id = ba.addon_id WHERE ba.booking_id = ? ORDER BY a.id`,
+  ).all(id).map((r) => ({ ...r }));
+  return booking;
+}
+
+// ---------- add-ons (extras) ----------
+
+function listAddons() {
+  return getDb().prepare('SELECT id, code, name, description, icon, price, max_qty AS maxQty FROM addons WHERE is_active = 1 ORDER BY id')
+    .all().map((r) => ({ ...r }));
+}
+
+/**
+ * Reads [{ id, quantity }] from the request and prices it from the database
+ * (never from the browser). Quantity 0 means "not taken".
+ */
+function readAddons(list) {
+  if (list === undefined || list === null) return { lines: [], total: 0 };
+  if (!Array.isArray(list)) throw new ValidationError('Add-ons must be a list', { field: 'addons' });
+  const byId = new Map(listAddons().map((a) => [a.id, a]));
+  const seen = new Set();
+  const lines = [];
+  for (const item of list) {
+    const addon = byId.get(Number(item?.id));
+    if (!addon) throw new ValidationError('Unknown add-on', { field: 'addons' });
+    if (seen.has(addon.id)) throw new ValidationError(`${addon.name} is listed twice`, { field: 'addons' });
+    seen.add(addon.id);
+    const quantity = Number(item.quantity ?? 1);
+    if (!Number.isInteger(quantity) || quantity < 0 || quantity > addon.maxQty) {
+      throw new ValidationError(`${addon.name}: choose 0 to ${addon.maxQty}`, { field: 'addons' });
+    }
+    if (quantity > 0) lines.push({ addon, quantity, subtotal: quantity * addon.price });
+  }
+  return { lines, total: lines.reduce((sum, l) => sum + l.subtotal, 0) };
+}
+
+function saveAddons(db, bookingId, lines) {
+  db.prepare('DELETE FROM booking_addons WHERE booking_id = ?').run(bookingId);
+  const insert = db.prepare('INSERT INTO booking_addons (booking_id, addon_id, quantity, unit_price) VALUES (?, ?, ?, ?)');
+  for (const l of lines) insert.run(bookingId, l.addon.id, l.quantity, l.addon.price);
 }
 
 function assertCanView(actor, row) {
@@ -229,7 +278,7 @@ function assertCanView(actor, row) {
 function getBookingFor(actor, id) {
   const row = getBookingRow(id);
   assertCanView(actor, row);
-  return toJson(row);
+  return getBookingById(id);
 }
 
 /** ?sort=guest&dir=asc becomes "ORDER BY u.name ASC" (only names from SORTS are allowed). */
@@ -317,8 +366,12 @@ async function updateBooking(actor, id, body) {
   checkStayDates(input.checkIn, input.checkOut, input.stayType);
   if (input.checkIn !== row.check_in) checkDateWindow(input.checkIn);
 
+  // Extras stay as they are unless the request sends a new list.
+  const extras = body.addons !== undefined ? readAddons(body.addons) : null;
+  const addonsTotal = extras ? extras.total : (row.addons_total || 0);
   const holidays = await holidayService.getHolidaySet(input.checkIn, input.checkOut);
-  const quote = quoteStay({ cottage, ...input, holidays });
+  const stay = quoteStay({ cottage, ...input, holidays });
+  const quote = { ...stay, total: stay.total + addonsTotal };
   if (quote.total < row.amount_paid) {
     throw new ConflictError(`The new total (₱${quote.total}) is less than what was already paid (₱${row.amount_paid}). Ask the owner about a refund first.`);
   }
@@ -331,9 +384,10 @@ async function updateBooking(actor, id, body) {
     // If the price went up, a confirmed booking may need more down payment.
     const newStatus = row.status === 'confirmed' && row.amount_paid < Booking.computeDownPayment(quote.total) ? 'pending' : row.status;
     db.prepare(
-      `UPDATE bookings SET cottage_id = ?, check_in = ?, check_out = ?, stay_type = ?, guests = ?, notes = ?, total_amount = ?, status = ?
+      `UPDATE bookings SET cottage_id = ?, check_in = ?, check_out = ?, stay_type = ?, guests = ?, notes = ?, total_amount = ?, addons_total = ?, status = ?
        WHERE id = ?`,
-    ).run(input.cottageId, input.checkIn, input.checkOut, input.stayType, input.guests, input.notes, quote.total, newStatus, id);
+    ).run(input.cottageId, input.checkIn, input.checkOut, input.stayType, input.guests, input.notes, quote.total, addonsTotal, newStatus, id);
+    if (extras) saveAddons(db, id, extras.lines);
   })();
   return getBookingById(id);
 }
@@ -346,6 +400,9 @@ function changeStatus(actor, id, action) {
   if (action === 'cancel') {
     if (actor.role === 'guest' && row.status !== 'pending') {
       throw new ForbiddenError('Please contact the front desk to cancel a confirmed booking');
+    }
+    if (actor.role === 'guest' && row.amount_paid > 0) {
+      throw new ConflictError('This booking has payments. Send a cancellation request so the front desk can process your refund.');
     }
     booking.cancel();
     db.prepare('UPDATE bookings SET status = ? WHERE id = ?').run(booking.status, id);
@@ -382,6 +439,8 @@ export {
   searchAvailability,
   createBooking,
   getBookingById,
+  listAddons,
+  readAddons,
   getBookingRow,
   getBookingFor,
   listBookings,

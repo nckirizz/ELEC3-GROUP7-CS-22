@@ -10,6 +10,9 @@ import users from './users.js';
 import guests from './guests.js';
 import holidays from './holidays.js';
 import weather from './weather.js';
+import reviews from './reviews.js';
+import extras from './extras.js';
+import desk from './desk.js';
 import { todayInManila } from '../utils/dates.js';
 
 const api = Router();
@@ -24,4 +27,7 @@ api.use('/users', users);
 api.use('/guests', guests);
 api.use('/holidays', holidays);
 api.use('/weather', weather);
+api.use('/reviews', reviews);
+api.use('/', extras); // /api/addons and /api/activity
+api.use('/', desk); // /api/rates, /api/queue, /api/calendar, /api/proofs, /api/cancellations
 export default api;
