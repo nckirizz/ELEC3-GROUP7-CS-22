@@ -240,7 +240,7 @@ function payButtons(b) {
 }
 
 function card(b) {
-  const nights = b.stayType === 'overnight' ? `${b.length} night${b.length > 1 ? 's' : ''}` : 'Day use';
+  const nights = b.stayType === 'overnight' ? `${b.length} night${b.length > 1 ? 's' : ''}` : 'Day tour';
   const editable = b.status === 'pending';
   return `
   <article class="card flex flex-col overflow-hidden sm:flex-row" id="booking-${b.id}">
