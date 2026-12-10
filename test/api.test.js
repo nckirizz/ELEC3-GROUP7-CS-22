@@ -1,0 +1,401 @@
+// REST API tests: the app runs on a test port and we call it with fetch.
+// Checks status codes, JSON bodies, validation (400), not found (404),
+// roles, double booking (409), payments, check-in and check-out.
+import {
+  describe, test, before, after, beforeEach, afterEach, mock,
+} from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import {
+  setupDb, mockNoHolidays, loginAs, weekdayStay, startServer, client,
+} from './helpers.js';
+import { todayInManila, addDays } from '../src/utils/dates.js';
+import { weatherService } from '../src/services/weather.js';
+import { xenditService } from '../src/services/xendit.js';
+import { getDb } from '../src/db/index.js';
+import { ExternalServiceError } from '../src/utils/errors.js';
+
+let srv;
+let base;
+let ids;
+let cottages;
+
+before(async () => {
+  srv = await startServer();
+  base = srv.baseUrl;
+});
+after(() => srv.close());
+beforeEach(async () => {
+  ({ ids, cottages } = await setupDb());
+  mockNoHolidays();
+});
+afterEach(() => mock.restoreAll());
+
+function guestBooks(c, overrides = {}) {
+  return c.post('/api/bookings', { cottageId: cottages.hut, stayType: 'overnight', guests: 4, ...weekdayStay(), ...overrides });
+}
+
+describe('basics', () => {
+  test('GET /api/health', async () => {
+    const res = await client(base).get('/api/health');
+    assert.equal(res.status, 200);
+    assert.equal(res.body.status, 'ok');
+  });
+
+  test('unknown API path gives a JSON 404', async () => {
+    const res = await client(base).get('/api/nope');
+    assert.equal(res.status, 404);
+    assert.deepEqual(res.body, { error: 'API endpoint not found' });
+  });
+
+  test('broken JSON gives a 400 in the same error format', async () => {
+    const res = await client(base).raw('POST', '/api/auth/login', '{"email":');
+    assert.equal(res.status, 400);
+    assert.match(res.body.error, /not valid JSON/);
+  });
+});
+
+describe('auth', () => {
+  test('register creates a guest, hashes the password and sets an httpOnly cookie', async () => {
+    const res = await client(base).post('/api/auth/register', { name: 'New Guest', email: 'NEW@Test.ph', password: 'Beach2026' });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.user.email, 'new@test.ph');
+    assert.equal(res.body.user.role, 'guest');
+    assert.match(res.headers.get('set-cookie'), /kubostay_token=.*HttpOnly/);
+    const row = getDb().prepare('SELECT password_hash FROM users WHERE email = ?').get('new@test.ph');
+    assert.notEqual(row.password_hash, 'Beach2026');
+    assert.match(row.password_hash, /^\$2[aby]\$/);
+  });
+
+  test('register validates email and password (400)', async () => {
+    const bad = await client(base).post('/api/auth/register', { name: 'X Y', email: 'not-an-email', password: 'Beach2026' });
+    assert.equal(bad.status, 400);
+    assert.equal(bad.body.details.field, 'email');
+    const weak = await client(base).post('/api/auth/register', { name: 'X Y', email: 'x@test.ph', password: 'short' });
+    assert.equal(weak.status, 400);
+    assert.match(weak.body.error, /at least 8/);
+  });
+
+  test('duplicate email is a 409', async () => {
+    const res = await client(base).post('/api/auth/register', { name: 'Copy', email: 'guest@test.ph', password: 'Beach2026' });
+    assert.equal(res.status, 409);
+  });
+
+  test('wrong password is a 401 with a generic message', async () => {
+    const res = await client(base).post('/api/auth/login', { email: 'guest@test.ph', password: 'Wrong1234' });
+    assert.equal(res.status, 401);
+    assert.equal(res.body.error, 'Email or password is incorrect');
+  });
+
+  test('new user can log in right after registering (panel live test)', async () => {
+    await client(base).post('/api/auth/register', { name: 'Panel Tester', email: 'panel@test.ph', password: 'Panel2026' });
+    const res = await client(base).post('/api/auth/login', { email: 'panel@test.ph', password: 'Panel2026' });
+    assert.equal(res.status, 200);
+  });
+
+  test('/api/auth/me shows null when logged out and the user when logged in', async () => {
+    assert.equal((await client(base).get('/api/auth/me')).body.user, null);
+    const staff = await loginAs(base, 'staff');
+    assert.equal((await staff.get('/api/auth/me')).body.user.role, 'staff');
+  });
+});
+
+describe('cottages', () => {
+  test('anyone can list cottages', async () => {
+    const res = await client(base).get('/api/cottages');
+    assert.equal(res.status, 200);
+    assert.equal(res.body.cottages.length, 2);
+  });
+
+  test('guests cannot add cottages (403), owners can (201)', async () => {
+    const body = { code: 'nipa-02', name: 'Nipa Hut Tilapia', type: 'cottage', capacity: 8, dayRate: 800, overnightRate: 1800 };
+    const guest = await loginAs(base, 'guest');
+    assert.equal((await guest.post('/api/cottages', body)).status, 403);
+    const owner = await loginAs(base, 'owner');
+    const res = await owner.post('/api/cottages', body);
+    assert.equal(res.status, 201);
+    assert.equal(res.body.cottage.code, 'NIPA-02');
+  });
+
+  test('cottage validation: negative rate (400) and duplicate code (409)', async () => {
+    const owner = await loginAs(base, 'owner');
+    const neg = await owner.post('/api/cottages', { code: 'X1', name: 'Test', type: 'cottage', capacity: 2, dayRate: -5, overnightRate: 100 });
+    assert.equal(neg.status, 400);
+    const dup = await owner.post('/api/cottages', { code: 'NIPA-01', name: 'Copy', type: 'cottage', capacity: 2, dayRate: 5, overnightRate: 100 });
+    assert.equal(dup.status, 409);
+  });
+
+  test('owner edits a cottage; a cottage with bookings cannot be deleted', async () => {
+    const owner = await loginAs(base, 'owner');
+    const put = await owner.put(`/api/cottages/${cottages.room}`, { dayRate: 1300 });
+    assert.equal(put.status, 200);
+    assert.equal(put.body.cottage.dayRate, 1300);
+    await guestBooks(await loginAs(base, 'guest'));
+    assert.equal((await owner.delete(`/api/cottages/${cottages.hut}`)).status, 409);
+    assert.equal((await owner.delete(`/api/cottages/${cottages.room}`)).status, 204);
+  });
+
+  test('missing cottage is a 404, bad id is a 400', async () => {
+    assert.equal((await client(base).get('/api/cottages/999')).status, 404);
+    assert.equal((await client(base).get('/api/cottages/abc')).status, 400);
+  });
+});
+
+describe('availability and bookings', () => {
+  test('availability lists every cottage with a quote', async () => {
+    const q = new URLSearchParams({ stayType: 'overnight', guests: 2, ...weekdayStay() });
+    const res = await client(base).get(`/api/availability?${q}`);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.cottages.length, 2);
+    assert.equal(typeof res.body.cottages[0].quote.total, 'number');
+  });
+
+  test('a group too big for the room is marked not available', async () => {
+    const q = new URLSearchParams({ stayType: 'overnight', guests: 5, ...weekdayStay() });
+    const res = await client(base).get(`/api/availability?${q}`);
+    const room = res.body.cottages.find((c) => c.code === 'ROOM-01');
+    assert.equal(room.available, false);
+    assert.match(room.reason, /Fits up to 2/);
+  });
+
+  test('logged-out visitors cannot book (401)', async () => {
+    assert.equal((await guestBooks(client(base))).status, 401);
+  });
+
+  test('guest books: 201, pending, price computed by the server', async () => {
+    const res = await guestBooks(await loginAs(base, 'guest'), { totalAmount: 1 });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.booking.status, 'pending');
+    assert.equal(res.body.booking.totalAmount, 3600); // the 1 sent by the browser is ignored
+    assert.equal(res.body.booking.downPaymentRequired, 1080);
+    assert.equal(res.body.booking.guestId, ids.guest);
+  });
+
+  test('double booking is blocked with a 409 and the next free dates', async () => {
+    const first = await guestBooks(await loginAs(base, 'guest'));
+    const { checkIn, checkOut } = first.body.booking;
+    const second = await guestBooks(await loginAs(base, 'guest2'), { checkIn: addDays(checkIn, 1), checkOut: addDays(checkIn, 2) });
+    assert.equal(second.status, 409);
+    assert.match(second.body.error, /already booked/);
+    assert.equal(second.body.details.suggestion.checkIn, checkOut);
+  });
+
+  test('back-to-back stays are fine (check-out day = next check-in)', async () => {
+    const guest = await loginAs(base, 'guest');
+    const first = await guestBooks(guest);
+    const next = await guestBooks(guest, { checkIn: first.body.booking.checkOut, checkOut: addDays(first.body.booking.checkOut, 1) });
+    assert.equal(next.status, 201);
+  });
+
+  test('a cancelled booking frees the cottage again', async () => {
+    const guest = await loginAs(base, 'guest');
+    const first = await guestBooks(guest);
+    assert.equal((await guest.post(`/api/bookings/${first.body.booking.id}/cancel`)).body.booking.status, 'cancelled');
+    assert.equal((await guestBooks(await loginAs(base, 'guest2'))).status, 201);
+  });
+
+  test('validation: past date, too many guests, impossible date (400)', async () => {
+    const guest = await loginAs(base, 'guest');
+    const past = await guestBooks(guest, { checkIn: addDays(todayInManila(), -1), checkOut: todayInManila() });
+    assert.equal(past.status, 400);
+    assert.match(past.body.error, /past/);
+    const crowd = await guestBooks(guest, { guests: 9 });
+    assert.equal(crowd.status, 400);
+    assert.equal(crowd.body.details.field, 'guests');
+    assert.equal((await guestBooks(guest, { checkIn: '2027-02-30' })).status, 400);
+  });
+
+  test('guests see only their own bookings; other guests get 403', async () => {
+    const guest = await loginAs(base, 'guest');
+    const { body } = await guestBooks(guest);
+    const other = await loginAs(base, 'guest2');
+    assert.equal((await other.get(`/api/bookings/${body.booking.id}`)).status, 403);
+    assert.equal((await other.get('/api/bookings')).body.total, 0);
+    assert.equal((await guest.get('/api/bookings')).body.total, 1);
+  });
+
+  test('missing booking is a 404', async () => {
+    const staff = await loginAs(base, 'staff');
+    assert.equal((await staff.get('/api/bookings/9999')).status, 404);
+  });
+
+  test('guest edits dates of a pending booking and the price is recomputed', async () => {
+    const guest = await loginAs(base, 'guest');
+    const { body } = await guestBooks(guest);
+    const res = await guest.put(`/api/bookings/${body.booking.id}`, { checkIn: body.booking.checkIn, checkOut: addDays(body.booking.checkIn, 1) });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.booking.totalAmount, 1800);
+  });
+
+  test('staff must pick a guest when booking for someone', async () => {
+    const staff = await loginAs(base, 'staff');
+    assert.equal((await guestBooks(staff)).status, 400);
+    const ok = await guestBooks(staff, { guestId: ids.guest2 });
+    assert.equal(ok.status, 201);
+    assert.equal(ok.body.booking.guestId, ids.guest2);
+  });
+});
+
+describe('payments, check-in and check-out', () => {
+  async function bookToday(staff) {
+    const today = todayInManila();
+    const res = await staff.post('/api/bookings', { guestId: ids.guest, cottageId: cottages.hut, stayType: 'overnight', guests: 2, checkIn: today, checkOut: addDays(today, 1) });
+    return res.body.booking;
+  }
+
+  test('full front desk flow: down payment → check-in → balance → check-out', async () => {
+    const staff = await loginAs(base, 'staff');
+    const booking = await bookToday(staff);
+
+    assert.equal((await staff.post(`/api/bookings/${booking.id}/check-in`)).status, 409); // not paid yet
+
+    const down = await staff.post(`/api/bookings/${booking.id}/payments`, { amount: booking.downPaymentRequired, method: 'cash' });
+    assert.equal(down.status, 201);
+    assert.equal(down.body.booking.status, 'confirmed');
+    assert.match(down.body.payment.reference, /^OR-\d{6}$/);
+
+    assert.equal((await staff.post(`/api/bookings/${booking.id}/check-in`)).body.booking.status, 'checked_in');
+    const early = await staff.post(`/api/bookings/${booking.id}/check-out`);
+    assert.equal(early.status, 409);
+    assert.match(early.body.error, /remaining balance/);
+
+    const balance = await staff.post(`/api/bookings/${booking.id}/payments`, { amount: booking.totalAmount - booking.downPaymentRequired, method: 'gcash', reference: 'GC123456' });
+    assert.equal(balance.body.booking.balance, 0);
+    assert.equal((await staff.post(`/api/bookings/${booking.id}/check-out`)).body.booking.status, 'checked_out');
+  });
+
+  test('payment validation: overpaying (409), missing GCash reference and bad method (400)', async () => {
+    const staff = await loginAs(base, 'staff');
+    const booking = await bookToday(staff);
+    assert.equal((await staff.post(`/api/bookings/${booking.id}/payments`, { amount: 999999, method: 'cash' })).status, 409);
+    assert.equal((await staff.post(`/api/bookings/${booking.id}/payments`, { amount: 100, method: 'gcash' })).body.details.field, 'reference');
+    assert.equal((await staff.post(`/api/bookings/${booking.id}/payments`, { amount: 100, method: 'bitcoin' })).status, 400);
+  });
+
+  test('guests cannot record desk payments or check themselves in (403)', async () => {
+    const booking = await bookToday(await loginAs(base, 'staff'));
+    const guest = await loginAs(base, 'guest');
+    assert.equal((await guest.post(`/api/bookings/${booking.id}/payments`, { amount: 100, method: 'cash' })).status, 403);
+    assert.equal((await guest.post(`/api/bookings/${booking.id}/check-in`)).status, 403);
+  });
+
+  test('a booking with payments cannot be deleted, one without can', async () => {
+    const staff = await loginAs(base, 'staff');
+    const paid = await bookToday(staff);
+    await staff.post(`/api/bookings/${paid.id}/payments`, { amount: 500, method: 'cash' });
+    assert.equal((await staff.delete(`/api/bookings/${paid.id}`)).status, 409);
+    const { body } = await guestBooks(await loginAs(base, 'guest2'));
+    assert.equal((await staff.delete(`/api/bookings/${body.booking.id}`)).status, 204);
+    assert.equal((await staff.get(`/api/bookings/${body.booking.id}`)).status, 404);
+  });
+});
+
+describe('online payment (Xendit, mocked)', () => {
+  test('pay-online answers 503 with a friendly message when Xendit is not switched on', async () => {
+    mock.method(xenditService, 'isEnabled', () => false);
+    const guest = await loginAs(base, 'guest');
+    const { body } = await guestBooks(guest);
+    const res = await guest.post(`/api/bookings/${body.booking.id}/pay-online`);
+    assert.equal(res.status, 503);
+    assert.match(res.body.error, /front desk/);
+  });
+
+  test('webhook with a wrong token is refused (403)', async () => {
+    process.env.XENDIT_WEBHOOK_TOKEN = 'right-token';
+    const res = await client(base).raw('POST', '/api/payments/xendit/webhook', { id: 'inv_1' });
+    assert.equal(res.status, 403);
+  });
+
+  test('checkout uses the database amount; the webhook marks it paid only after Xendit confirms', async () => {
+    process.env.XENDIT_WEBHOOK_TOKEN = 'right-token';
+    mock.method(xenditService, 'isEnabled', () => true);
+    const create = mock.method(xenditService, 'createInvoice', async () => ({ id: 'inv_99', invoice_url: 'https://checkout-staging.xendit.co/inv_99' }));
+    let invoiceStatus = 'PENDING';
+    mock.method(xenditService, 'getInvoice', async () => ({ id: 'inv_99', status: invoiceStatus }));
+
+    const guest = await loginAs(base, 'guest');
+    const { body } = await guestBooks(guest);
+    const start = await guest.post(`/api/bookings/${body.booking.id}/pay-online`, { amount: 1 });
+    assert.equal(start.status, 201);
+    assert.equal(create.mock.calls[0].arguments[0].amount, 1080); // not the 1 sent by the browser
+
+    const webhook = (payload) => fetch(`${base}/api/payments/xendit/webhook`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-callback-token': 'right-token' }, body: JSON.stringify(payload),
+    }).then((r) => r.json());
+
+    // The webhook says PAID, but Xendit itself still says PENDING: nothing changes
+    assert.equal((await webhook({ id: 'inv_99', status: 'PAID' })).status, 'pending');
+
+    invoiceStatus = 'PAID';
+    assert.equal((await webhook({ id: 'inv_99' })).status, 'paid');
+    const after = await guest.get(`/api/bookings/${body.booking.id}`);
+    assert.equal(after.body.booking.status, 'confirmed');
+    assert.equal(after.body.booking.amountPaid, 1080);
+  });
+});
+
+describe('reports, users and external API routes', () => {
+  test('reports are for owners only', async () => {
+    const staff = await loginAs(base, 'staff');
+    assert.equal((await staff.get('/api/reports/occupancy')).status, 403);
+    const owner = await loginAs(base, 'owner');
+    const occ = await owner.get('/api/reports/occupancy');
+    assert.equal(occ.status, 200);
+    assert.equal(occ.body.totalUnits, 2);
+    assert.equal(occ.body.days.length, 30);
+  });
+
+  test('occupancy counts a booked night', async () => {
+    const staff = await loginAs(base, 'staff');
+    const today = todayInManila();
+    await staff.post('/api/bookings', { guestId: ids.guest, cottageId: cottages.hut, stayType: 'overnight', guests: 2, checkIn: today, checkOut: addDays(today, 1) });
+    const owner = await loginAs(base, 'owner');
+    const occ = await owner.get(`/api/reports/occupancy?from=${today}&to=${today}`);
+    assert.deepEqual(
+      { occupied: occ.body.days[0].occupied, total: occ.body.days[0].total, rate: occ.body.days[0].rate },
+      { occupied: 1, total: 2, rate: 50 },
+    );
+  });
+
+  test('report range validation (400)', async () => {
+    const owner = await loginAs(base, 'owner');
+    assert.equal((await owner.get('/api/reports/income?from=2026-12-10&to=2026-12-01')).status, 400);
+  });
+
+  test('income CSV download', async () => {
+    process.env.EXPORT_DIR = os.tmpdir();
+    const owner = await loginAs(base, 'owner');
+    const res = await owner.get('/api/reports/income.csv');
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type'), /text\/csv/);
+    assert.match(res.text.split('\n')[0], /^Paid on,Booking,Guest/);
+  });
+
+  test('staff can add guest accounts but not staff accounts', async () => {
+    const staff = await loginAs(base, 'staff');
+    const body = { name: 'Walk In', email: 'walkin@test.ph', password: 'Walkin2026' };
+    assert.equal((await staff.post('/api/users', { ...body, role: 'staff' })).status, 403);
+    assert.equal((await staff.post('/api/users', body)).status, 201);
+  });
+
+  test('owner cannot delete their own account; can delete an unused one', async () => {
+    const owner = await loginAs(base, 'owner');
+    assert.equal((await owner.delete(`/api/users/${ids.owner}`)).status, 409);
+    assert.equal((await owner.delete(`/api/users/${ids.guest2}`)).status, 204);
+  });
+
+  test('weather route returns 503 with a friendly message when Open-Meteo fails', async () => {
+    mock.method(weatherService, 'getForDate', async () => {
+      throw new ExternalServiceError('Weather API', 'Weather forecast is not available right now');
+    });
+    const res = await client(base).get('/api/weather?date=2026-12-11');
+    assert.equal(res.status, 503);
+    assert.deepEqual(res.body, { error: 'Weather forecast is not available right now' });
+  });
+
+  test('online payment status is public', async () => {
+    const res = await client(base).get('/api/payments/online/status');
+    assert.equal(res.status, 200);
+    assert.equal(res.body.provider, 'Xendit');
+  });
+});
