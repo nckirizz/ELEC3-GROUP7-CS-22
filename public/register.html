@@ -13,7 +13,6 @@
   <main class="mx-auto grid max-w-md px-4 py-12">
     <form id="register-form" class="card space-y-4 p-6" novalidate>
       <h1 class="text-2xl font-semibold">Create a guest account</h1>
-      <p class="text-sm text-slate-600">Book cottages online and keep track of your down payments.</p>
       <div>
         <label class="label" for="name">Full name</label>
         <input class="input" id="name" name="name" autocomplete="name" required minlength="2" maxlength="80">
@@ -27,9 +26,9 @@
         <input class="input" id="phone" name="phone" inputmode="tel" placeholder="09171234567" autocomplete="tel">
       </div>
       <div>
-        <label class="label" for="password">Password</label>
+        <label class="label" for="password">Password <span class="help-tip" tabindex="0" role="img" aria-label="At least 8 characters, with a letter and a number." data-tip="At least 8 characters, with a letter and a number.">?</span></label>
         <input class="input" id="password" name="password" type="password" autocomplete="new-password" required minlength="8" aria-describedby="pw-help">
-        <p id="pw-help" class="mt-1 text-xs text-slate-500">At least 8 characters, with a letter and a number.</p>
+        <p id="pw-help" class="sr-only">At least 8 characters, with a letter and a number.</p>
       </div>
       <p data-form-error class="hidden rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert"></p>
       <button class="btn-primary w-full py-2.5" type="submit">Create account</button>

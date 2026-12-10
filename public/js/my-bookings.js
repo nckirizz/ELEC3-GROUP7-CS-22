@@ -1,7 +1,7 @@
 // Guest's bookings: tabs, a progress tracker per booking, payment progress,
 // cashless payment (GCash, Maya, card), changing dates and cancelling.
 import {
-  api, requireUser, renderNav, peso, formatDate, statusBadge, escapeHtml, toast, withBusy, showFormError, clearFormError, todayManila, addDays, slug,
+  api, requireUser, renderNav, peso, formatDate, statusBadge, escapeHtml, toast, withBusy, showFormError, clearFormError, todayManila, addDays, slug, tip,
 } from './common.js';
 
 const list = document.getElementById('list');
@@ -53,11 +53,11 @@ function paymentBlock(b) {
   const percent = b.totalAmount ? Math.round((b.amountPaid / b.totalAmount) * 100) : 0;
   let note = '';
   if (b.status === 'pending' && b.paymentPlan === 'on_arrival') {
-    note = `<p class="mt-2 text-sm text-slate-700">💵 <b>Pay on arrival</b> at the front desk: cash, GCash, Maya or card. Please arrive by <b>2 PM</b> on ${formatDate(b.checkIn, { month: 'short', day: 'numeric' })}.</p>`;
+    note = `<p class="mt-2 text-sm text-slate-700">💵 <b>Pay on arrival</b>, by 2 PM ${tip('Pay at the front desk with cash, GCash, Maya or card when you arrive. You can also pay online below before you come.')}</p>`;
   } else if (b.status === 'pending') {
     note = `<p class="mt-2 text-sm text-amber-800">Pay the <b>${peso(b.downPaymentRequired - b.amountPaid)}</b> down payment to confirm your unit.</p>`;
   } else if (b.balance > 0 && b.status !== 'checked_out') {
-    note = `<p class="mt-2 text-sm text-slate-700">Balance of <b>${peso(b.balance)}</b> is paid at the front desk, or online before you arrive.</p>`;
+    note = `<p class="mt-2 text-sm text-slate-700">Balance due at the resort ${tip('Pay the balance at the front desk, or online below before you arrive.')}</p>`;
   }
   return `
     <div class="mt-4">

@@ -255,9 +255,8 @@ results.addEventListener('click', (e) => {
     <p>${formatDate(q.checkIn)}${q.stayType === 'overnight' ? ` → ${formatDate(q.checkOut)} (${q.length} night${q.length > 1 ? 's' : ''})` : ' · day use'} · ${lastSearch.guests} guest(s)</p>
     <div class="rounded-lg bg-sand-50 p-3">
       <div class="flex justify-between"><span>Total</span><b>${peso(q.total)}</b></div>
-      <div class="flex justify-between"><span>Down payment to confirm (30%)</span><b class="text-coral-600">${peso(q.downPayment)}</b></div>
-    </div>
-    <p class="text-xs text-slate-500">The 30% down payment confirms your unit. The balance is paid at the front desk.</p>`;
+      <div class="flex justify-between"><span>Down payment to confirm (30%) <span class="help-tip" tabindex="0" role="img" aria-label="The 30% down payment confirms your unit. The balance is paid at the front desk." data-tip="The 30% down payment confirms your unit. The balance is paid at the front desk.">?</span></span><b class="text-coral-600">${peso(q.downPayment)}</b></div>
+    </div>`;
   // Online payment off? Only "pay on arrival" is possible.
   const payNow = bookForm.querySelector('input[value="pay_now"]');
   document.getElementById('pay-now-option').classList.toggle('hidden', !online.enabled);
@@ -265,7 +264,6 @@ results.addEventListener('click', (e) => {
   else payNow.checked = true;
   const note = document.getElementById('pay-mode-note');
   note.classList.toggle('hidden', online.mode !== 'simulated');
-  note.textContent = 'Demo mode: the online checkout is simulated for this class project. No real money is charged.';
   clearFormError(bookForm);
   useFallbackImages(document.getElementById('book-summary'));
   dialog.showModal();
