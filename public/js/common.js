@@ -227,3 +227,9 @@ export async function renderNav() {
   });
   return user;
 }
+
+// Small "?" icon; hover, tap or Tab to it to read the explanation.
+export function tip(text, side = '') {
+  const safe = escapeHtml(text);
+  return `<span class="help-tip${side === 'left' ? ' tip-left' : ''}" tabindex="0" role="img" aria-label="${safe}" data-tip="${safe}">?</span>`;
+}
