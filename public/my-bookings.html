@@ -28,6 +28,36 @@
     <div id="list" class="mt-6 space-y-6" aria-live="polite"></div>
   </main>
 
+  <dialog id="proof-dialog" class="m-auto max-h-[92vh] w-[min(30rem,calc(100%-2rem))] overflow-y-auto rounded-2xl p-0 shadow-xl">
+    <form id="proof-form" class="space-y-4 p-6" novalidate>
+      <h2 class="text-xl font-semibold">Send payment proof <span id="proof-ref" class="font-mono text-base text-slate-500"></span></h2>
+      <div class="rounded-xl bg-sand-50 p-3 text-sm">
+        <p class="font-semibold">Send your payment to:</p>
+        <ul class="mt-1 space-y-0.5"><li>GCash: <b>KuboStay Resort · 0900 000 1234</b></li><li>Maya: <b>KuboStay Resort · 0900 000 5678</b></li><li>Bank: <b>KuboStay Resort · Acct. 0000-1234-5678</b></li></ul>
+        <p class="mt-2 text-xs text-slate-600">Then upload the screenshot here. The front desk checks it and your payment shows up once approved.</p>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="label" for="pf-method">Sent by</label><select class="input" id="pf-method" name="method"><option value="gcash">GCash</option><option value="maya">Maya</option><option value="bank">Bank transfer</option></select></div>
+        <div><label class="label" for="pf-amount">Amount (₱)</label><input class="input" type="number" min="1" id="pf-amount" name="amount" required></div>
+      </div>
+      <div><label class="label" for="pf-ref">Reference number</label><input class="input font-mono" id="pf-ref" name="reference" required maxlength="40" placeholder="e.g. 1009 876 543210"></div>
+      <div><label class="label" for="pf-image">Screenshot (PNG or JPG, up to 2.5 MB)</label><input class="input" type="file" id="pf-image" name="image" accept="image/png,image/jpeg,image/webp" required>
+        <img id="pf-preview" alt="Preview of your screenshot" class="mt-2 hidden max-h-48 rounded-lg border border-sand-200"></div>
+      <p data-form-error class="hidden rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert"></p>
+      <div class="flex justify-end gap-2"><button type="button" class="btn-ghost" data-close>Close</button><button class="btn-primary" type="submit">Send proof</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="cancel-dialog" class="m-auto w-[min(30rem,calc(100%-2rem))] rounded-2xl p-0 shadow-xl">
+    <form id="cancel-form" class="space-y-4 p-6" novalidate>
+      <h2 class="text-xl font-semibold">Request cancellation <span id="cancel-ref" class="font-mono text-base text-slate-500"></span></h2>
+      <div id="cancel-policy" class="rounded-xl bg-sand-50 p-3 text-sm"></div>
+      <div><label class="label" for="cancel-reason">Reason (optional)</label><textarea class="input" id="cancel-reason" name="reason" rows="2" maxlength="300"></textarea></div>
+      <p data-form-error class="hidden rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert"></p>
+      <div class="flex justify-end gap-2"><button type="button" class="btn-ghost" data-close>Keep my booking</button><button class="btn-danger" type="submit">Send request</button></div>
+    </form>
+  </dialog>
+
   <dialog id="edit-dialog" class="m-auto w-[min(30rem,calc(100%-2rem))] rounded-2xl p-0 shadow-xl">
     <form id="edit-form" class="space-y-4 p-6" novalidate>
       <h2 class="text-xl font-semibold">Change booking <span id="edit-ref"></span> <span class="help-tip" tabindex="0" role="img" aria-label="The price is computed again for the new dates. If the unit is taken, we suggest the next free dates." data-tip="The price is computed again for the new dates. If the unit is taken, we suggest the next free dates.">?</span></h2>
