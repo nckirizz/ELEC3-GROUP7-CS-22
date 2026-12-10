@@ -1,0 +1,350 @@
+// Booking business logic: availability, double-booking prevention, pricing,
+// down payments, check-in and check-out.
+
+import crypto from 'node:crypto';
+import { getDb } from '../db/index.js';
+import { Booking } from '../models/Booking.js';
+import { quoteStay, checkStayDates } from './pricing.js';
+import { holidayService } from './holidays.js';
+import { addDays, diffDays, todayInManila } from '../utils/dates.js';
+import {
+  ValidationError, NotFoundError, ForbiddenError, BookingConflictError, ConflictError,
+} from '../utils/errors.js';
+import {
+  requireId, requireDate, requireOneOf, requireNumber, optionalString,
+} from '../utils/validate.js';
+
+const ACTIVE_STATUSES = ['pending', 'confirmed', 'checked_in']; // these block the cottage
+const MAX_SEARCH_DAYS = 30; // how far ahead we look for the next free date
+const BOOK_AHEAD_DAYS = 365;
+
+const BOOKING_SELECT = `
+  SELECT b.*, c.name AS cottage_name, c.code AS cottage_code, c.type AS cottage_type,
+         u.name AS guest_name, u.email AS guest_email, u.phone AS guest_phone
+  FROM bookings b
+  JOIN cottages c ON c.id = b.cottage_id
+  JOIN users u ON u.id = b.guest_id`;
+
+function toJson(row) {
+  const booking = new Booking(row);
+  return {
+    id: row.id,
+    ref: row.ref,
+    guestId: row.guest_id,
+    guestName: row.guest_name,
+    guestEmail: row.guest_email,
+    guestPhone: row.guest_phone,
+    cottageId: row.cottage_id,
+    cottageName: row.cottage_name,
+    cottageCode: row.cottage_code,
+    cottageType: row.cottage_type,
+    checkIn: row.check_in,
+    checkOut: row.check_out,
+    stayType: row.stay_type,
+    length: booking.length,
+    guests: row.guests,
+    totalAmount: row.total_amount,
+    downPaymentRequired: booking.downPaymentRequired,
+    amountPaid: row.amount_paid,
+    balance: booking.balance,
+    status: row.status,
+    notes: row.notes,
+    createdAt: row.created_at,
+    checkedInAt: row.checked_in_at,
+    checkedOutAt: row.checked_out_at,
+  };
+}
+
+function newRef() {
+  return `KS-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+}
+
+/** Bookings that overlap the given dates on the same cottage. */
+function findConflicts(cottageId, checkIn, checkOut, excludeBookingId = 0) {
+  const placeholders = ACTIVE_STATUSES.map(() => '?').join(',');
+  return getDb()
+    .prepare(
+      `SELECT id, ref, check_in, check_out, status FROM bookings
+       WHERE cottage_id = ? AND id != ? AND status IN (${placeholders})
+         AND check_in < ? AND ? < check_out`,
+    )
+    .all(cottageId, excludeBookingId, ...ACTIVE_STATUSES, checkOut, checkIn);
+}
+
+function isAvailable(cottageId, checkIn, checkOut, excludeBookingId = 0) {
+  return findConflicts(cottageId, checkIn, checkOut, excludeBookingId).length === 0;
+}
+
+/**
+ * Recursion: finds the next start date (on or after `fromDate`) when the
+ * cottage is free for `length` days. Each call moves one day later.
+ * Base cases: the cottage is free (return the date) or we have looked
+ * MAX_SEARCH_DAYS ahead (return null).
+ */
+function suggestNextAvailable(cottageId, fromDate, length, daysChecked = 0) {
+  if (daysChecked >= MAX_SEARCH_DAYS) return null;
+  const end = addDays(fromDate, length);
+  if (isAvailable(cottageId, fromDate, end)) return { checkIn: fromDate, checkOut: end };
+  return suggestNextAvailable(cottageId, addDays(fromDate, 1), length, daysChecked + 1);
+}
+
+function getCottageOrFail(cottageId) {
+  const cottage = getDb().prepare('SELECT * FROM cottages WHERE id = ?').get(cottageId);
+  if (!cottage) throw new NotFoundError('Cottage');
+  return cottage;
+}
+
+function checkDateWindow(checkIn, today = todayInManila()) {
+  if (checkIn < today) throw new ValidationError('Check-in date cannot be in the past');
+  if (diffDays(today, checkIn) > BOOK_AHEAD_DAYS) {
+    throw new ValidationError(`Bookings can be made up to ${BOOK_AHEAD_DAYS} days ahead only`);
+  }
+}
+
+/** Price quote for one cottage (uses the holiday API). */
+async function getQuote({ cottageId, checkIn, checkOut, stayType }) {
+  const cottage = getCottageOrFail(cottageId);
+  checkStayDates(checkIn, checkOut, stayType);
+  const holidays = await holidayService.getHolidaySet(checkIn, checkOut);
+  return quoteStay({ cottage, checkIn, checkOut, stayType, holidays });
+}
+
+/** Every active cottage with an available flag and a quote for the dates. */
+async function searchAvailability({ checkIn, checkOut, stayType, guests = 1 }) {
+  checkStayDates(checkIn, checkOut, stayType);
+  checkDateWindow(checkIn);
+  const holidays = await holidayService.getHolidaySet(checkIn, checkOut);
+  const cottages = getDb().prepare('SELECT * FROM cottages WHERE is_active = 1 ORDER BY type, day_rate').all();
+  return cottages.map((cottage) => {
+    const fitsGroup = cottage.capacity >= guests;
+    const free = isAvailable(cottage.id, checkIn, checkOut);
+    return {
+      id: cottage.id,
+      code: cottage.code,
+      name: cottage.name,
+      type: cottage.type,
+      capacity: cottage.capacity,
+      description: cottage.description,
+      available: free && fitsGroup,
+      reason: !fitsGroup ? `Fits up to ${cottage.capacity} guests` : !free ? 'Already booked for these dates' : null,
+      quote: quoteStay({ cottage, checkIn, checkOut, stayType, holidays }),
+    };
+  });
+}
+
+function readBookingInput(body) {
+  const stayType = requireOneOf(body, 'stayType', 'Stay type', ['day', 'overnight']);
+  const checkIn = requireDate(body, 'checkIn', 'Check-in date');
+  const checkOut = stayType === 'day' && !body.checkOut ? addDays(checkIn, 1) : requireDate(body, 'checkOut', 'Check-out date');
+  return {
+    cottageId: requireId(body.cottageId, 'Cottage'),
+    checkIn,
+    checkOut,
+    stayType,
+    guests: requireNumber(body, 'guests', 'Number of guests', { min: 1, max: 100, integer: true }),
+    notes: optionalString(body, 'notes', 'Notes', { max: 500 }),
+  };
+}
+
+function conflictError(cottageId, checkIn, checkOut) {
+  const suggestion = suggestNextAvailable(cottageId, checkIn, diffDays(checkIn, checkOut));
+  const hint = suggestion ? ` The next free dates are ${suggestion.checkIn} to ${suggestion.checkOut}.` : '';
+  return new BookingConflictError(`This cottage is already booked for those dates.${hint}`, { suggestion });
+}
+
+/** Creates a booking. Guests book for themselves; staff and owners book for a guest. */
+async function createBooking(actor, body) {
+  const input = readBookingInput(body);
+  let guestId = actor.id;
+  if (actor.role !== 'guest') {
+    if (!body.guestId) throw new ValidationError('Choose the guest for this booking', { field: 'guestId' });
+    guestId = Number(body.guestId);
+    const guest = getDb().prepare("SELECT id FROM users WHERE id = ? AND role = 'guest'").get(guestId);
+    if (!guest) throw new NotFoundError('Guest');
+  }
+
+  const cottage = getCottageOrFail(input.cottageId);
+  if (!cottage.is_active) throw new ConflictError('This cottage is not open for booking');
+  if (input.guests > cottage.capacity) {
+    throw new ValidationError(`${cottage.name} fits up to ${cottage.capacity} guests`, { field: 'guests' });
+  }
+  checkStayDates(input.checkIn, input.checkOut, input.stayType);
+  checkDateWindow(input.checkIn);
+
+  // await: the holiday API call runs before we save anything
+  const holidays = await holidayService.getHolidaySet(input.checkIn, input.checkOut);
+  const quote = quoteStay({ cottage, ...input, holidays });
+
+  const db = getDb();
+  // The conflict check and insert run in one transaction, so two people
+  // pressing "Book" at the same moment cannot both get the cottage.
+  const insert = db.transaction(() => {
+    if (!isAvailable(input.cottageId, input.checkIn, input.checkOut)) {
+      throw conflictError(input.cottageId, input.checkIn, input.checkOut);
+    }
+    const result = db
+      .prepare(
+        `INSERT INTO bookings (ref, guest_id, cottage_id, check_in, check_out, stay_type, guests, total_amount, notes, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(newRef(), guestId, input.cottageId, input.checkIn, input.checkOut, input.stayType, input.guests, quote.total, input.notes, actor.id);
+    return result.lastInsertRowid;
+  });
+  const id = insert();
+  return { booking: getBookingById(id), quote };
+}
+
+function getBookingRow(id) {
+  const row = getDb().prepare(`${BOOKING_SELECT} WHERE b.id = ?`).get(id);
+  if (!row) throw new NotFoundError('Booking');
+  return row;
+}
+
+function getBookingById(id) {
+  return toJson(getBookingRow(id));
+}
+
+function assertCanView(actor, row) {
+  if (actor.role === 'guest' && row.guest_id !== actor.id) throw new ForbiddenError('This booking belongs to another guest');
+}
+
+function getBookingFor(actor, id) {
+  const row = getBookingRow(id);
+  assertCanView(actor, row);
+  return toJson(row);
+}
+
+function listBookings(actor, query = {}) {
+  const where = [];
+  const params = [];
+  if (actor.role === 'guest') {
+    where.push('b.guest_id = ?');
+    params.push(actor.id);
+  }
+  if (query.status) {
+    const statuses = String(query.status).split(',').filter(Boolean);
+    where.push(`b.status IN (${statuses.map(() => '?').join(',')})`);
+    params.push(...statuses);
+  }
+  if (query.date) {
+    // bookings that cover this date
+    where.push('b.check_in <= ? AND ? < b.check_out');
+    params.push(query.date, query.date);
+  }
+  if (query.cottageId) {
+    where.push('b.cottage_id = ?');
+    params.push(Number(query.cottageId));
+  }
+  if (query.q) {
+    where.push('(b.ref LIKE ? OR u.name LIKE ? OR c.name LIKE ?)');
+    const like = `%${String(query.q).trim()}%`;
+    params.push(like, like, like);
+  }
+  const limit = Math.min(Math.max(Number(query.limit) || 50, 1), 200);
+  const page = Math.max(Number(query.page) || 1, 1);
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const db = getDb();
+  const total = db.prepare(`SELECT COUNT(*) AS n FROM bookings b JOIN cottages c ON c.id = b.cottage_id JOIN users u ON u.id = b.guest_id ${whereSql}`).get(...params).n;
+  const rows = db
+    .prepare(`${BOOKING_SELECT} ${whereSql} ORDER BY b.check_in DESC, b.id DESC LIMIT ? OFFSET ?`)
+    .all(...params, limit, (page - 1) * limit);
+  return { total, page, limit, bookings: rows.map(toJson) };
+}
+
+/** Edits dates, cottage, guests or notes. Re-checks availability and re-prices. */
+async function updateBooking(actor, id, body) {
+  const row = getBookingRow(id);
+  assertCanView(actor, row);
+  const booking = new Booking(row);
+  if (!booking.canBeEdited()) throw new ConflictError(`A booking that is ${row.status.replace('_', ' ')} can no longer be edited`);
+  if (actor.role === 'guest' && row.status !== 'pending') {
+    throw new ForbiddenError('Confirmed bookings can only be changed by the front desk');
+  }
+
+  const merged = {
+    cottageId: body.cottageId ?? row.cottage_id,
+    checkIn: body.checkIn ?? row.check_in,
+    checkOut: body.checkOut ?? (body.checkIn && (body.stayType ?? row.stay_type) === 'day' ? undefined : row.check_out),
+    stayType: body.stayType ?? row.stay_type,
+    guests: body.guests ?? row.guests,
+    notes: body.notes !== undefined ? body.notes : row.notes,
+  };
+  const input = readBookingInput(merged);
+  const cottage = getCottageOrFail(input.cottageId);
+  if (input.guests > cottage.capacity) {
+    throw new ValidationError(`${cottage.name} fits up to ${cottage.capacity} guests`, { field: 'guests' });
+  }
+  checkStayDates(input.checkIn, input.checkOut, input.stayType);
+  if (input.checkIn !== row.check_in) checkDateWindow(input.checkIn);
+
+  const holidays = await holidayService.getHolidaySet(input.checkIn, input.checkOut);
+  const quote = quoteStay({ cottage, ...input, holidays });
+  if (quote.total < row.amount_paid) {
+    throw new ConflictError(`The new total (₱${quote.total}) is less than what was already paid (₱${row.amount_paid}). Ask the owner about a refund first.`);
+  }
+
+  const db = getDb();
+  db.transaction(() => {
+    if (!isAvailable(input.cottageId, input.checkIn, input.checkOut, id)) {
+      throw conflictError(input.cottageId, input.checkIn, input.checkOut);
+    }
+    // If the price went up, a confirmed booking may need more down payment.
+    const newStatus = row.status === 'confirmed' && row.amount_paid < Booking.computeDownPayment(quote.total) ? 'pending' : row.status;
+    db.prepare(
+      `UPDATE bookings SET cottage_id = ?, check_in = ?, check_out = ?, stay_type = ?, guests = ?, notes = ?, total_amount = ?, status = ?
+       WHERE id = ?`,
+    ).run(input.cottageId, input.checkIn, input.checkOut, input.stayType, input.guests, input.notes, quote.total, newStatus, id);
+  })();
+  return getBookingById(id);
+}
+
+function changeStatus(actor, id, action) {
+  const row = getBookingRow(id);
+  assertCanView(actor, row);
+  const booking = new Booking(row);
+  const db = getDb();
+  if (action === 'cancel') {
+    if (actor.role === 'guest' && row.status !== 'pending') {
+      throw new ForbiddenError('Please contact the front desk to cancel a confirmed booking');
+    }
+    booking.cancel();
+    db.prepare('UPDATE bookings SET status = ? WHERE id = ?').run(booking.status, id);
+  } else if (action === 'check-in') {
+    booking.checkInOn(todayInManila());
+    db.prepare("UPDATE bookings SET status = ?, checked_in_at = datetime('now') WHERE id = ?").run(booking.status, id);
+  } else if (action === 'check-out') {
+    booking.checkOutNow();
+    db.prepare("UPDATE bookings SET status = ?, checked_out_at = datetime('now') WHERE id = ?").run(booking.status, id);
+  } else {
+    throw new ValidationError(`Unknown action: ${action}`);
+  }
+  return getBookingById(id);
+}
+
+/** Only bookings with no payments can be deleted; others must be cancelled to keep the money trail. */
+function deleteBooking(id) {
+  const row = getBookingRow(id);
+  const paid = getDb().prepare("SELECT COUNT(*) AS n FROM payments WHERE booking_id = ? AND status = 'paid'").get(id).n;
+  if (paid > 0 || row.amount_paid > 0) {
+    throw new ConflictError('This booking has payments on record. Cancel it instead of deleting it.');
+  }
+  getDb().prepare('DELETE FROM bookings WHERE id = ?').run(id);
+}
+
+export {
+  ACTIVE_STATUSES,
+  findConflicts,
+  isAvailable,
+  suggestNextAvailable,
+  getQuote,
+  searchAvailability,
+  createBooking,
+  getBookingById,
+  getBookingRow,
+  getBookingFor,
+  listBookings,
+  updateBooking,
+  changeStatus,
+  deleteBooking,
+  toJson,
+};
