@@ -1,0 +1,23 @@
+import * as bookings from '../services/bookingService.js';
+import { requireDate, requireOneOf, requireId } from '../utils/validate.js';
+import { addDays } from '../utils/dates.js';
+import { ValidationError } from '../utils/errors.js';
+
+function readStayQuery(q) {
+  const stayType = requireOneOf(q, 'stayType', 'Stay type', ['day', 'overnight']);
+  const checkIn = requireDate(q, 'checkIn', 'Check-in date');
+  const checkOut = stayType === 'day' && !q.checkOut ? addDays(checkIn, 1) : requireDate(q, 'checkOut', 'Check-out date');
+  return { stayType, checkIn, checkOut };
+}
+
+export async function search(req, res) {
+  const stay = readStayQuery(req.query);
+  const guests = req.query.guests ? Number(req.query.guests) : 1;
+  if (!Number.isInteger(guests) || guests < 1) throw new ValidationError('Number of guests must be a whole number from 1');
+  res.json({ ...stay, guests, cottages: await bookings.searchAvailability({ ...stay, guests }) });
+}
+
+export async function quote(req, res) {
+  const stay = readStayQuery(req.query);
+  res.json({ quote: await bookings.getQuote({ ...stay, cottageId: requireId(req.query.cottageId, 'Cottage') }) });
+}
