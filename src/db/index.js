@@ -1,0 +1,96 @@
+// SQLite connection and schema. better-sqlite3 runs queries synchronously,
+// which keeps the code simple. Every query uses ? placeholders so user input
+// is never pasted into SQL text (prevents SQL injection).
+
+import path from 'node:path';
+import fs from 'node:fs';
+import Database from 'better-sqlite3';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS users (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  name          TEXT NOT NULL,
+  email         TEXT NOT NULL UNIQUE,
+  phone         TEXT,
+  password_hash TEXT NOT NULL,
+  role          TEXT NOT NULL CHECK (role IN ('owner', 'staff', 'guest')),
+  created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS cottages (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  code           TEXT NOT NULL UNIQUE,
+  name           TEXT NOT NULL,
+  type           TEXT NOT NULL CHECK (type IN ('cottage', 'room', 'pavilion')),
+  capacity       INTEGER NOT NULL CHECK (capacity > 0),
+  day_rate       INTEGER NOT NULL CHECK (day_rate >= 0),
+  overnight_rate INTEGER NOT NULL CHECK (overnight_rate >= 0),
+  description    TEXT,
+  is_active      INTEGER NOT NULL DEFAULT 1,
+  created_at     TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS bookings (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  ref            TEXT NOT NULL UNIQUE,
+  guest_id       INTEGER NOT NULL REFERENCES users(id),
+  cottage_id     INTEGER NOT NULL REFERENCES cottages(id),
+  check_in       TEXT NOT NULL,
+  check_out      TEXT NOT NULL,
+  stay_type      TEXT NOT NULL CHECK (stay_type IN ('day', 'overnight')),
+  guests         INTEGER NOT NULL CHECK (guests > 0),
+  total_amount   INTEGER NOT NULL,
+  amount_paid    INTEGER NOT NULL DEFAULT 0,
+  status         TEXT NOT NULL DEFAULT 'pending'
+                 CHECK (status IN ('pending', 'confirmed', 'checked_in', 'checked_out', 'cancelled')),
+  notes          TEXT,
+  created_by     INTEGER REFERENCES users(id),
+  created_at     TEXT NOT NULL DEFAULT (datetime('now')),
+  checked_in_at  TEXT,
+  checked_out_at TEXT,
+  CHECK (check_out > check_in)
+);
+CREATE INDEX IF NOT EXISTS idx_bookings_cottage_dates ON bookings (cottage_id, check_in, check_out);
+
+CREATE TABLE IF NOT EXISTS payments (
+  id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+  booking_id          INTEGER NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
+  amount              INTEGER NOT NULL CHECK (amount > 0),
+  method              TEXT NOT NULL CHECK (method IN ('cash', 'gcash', 'bank', 'xendit')),
+  kind                TEXT NOT NULL CHECK (kind IN ('down_payment', 'balance')),
+  status              TEXT NOT NULL DEFAULT 'paid' CHECK (status IN ('pending', 'paid', 'failed', 'expired')),
+  reference           TEXT,
+  provider_invoice_id TEXT,
+  checkout_url        TEXT,
+  received_by         INTEGER REFERENCES users(id),
+  created_at          TEXT NOT NULL DEFAULT (datetime('now')),
+  paid_at             TEXT
+);
+`;
+
+let db = null;
+
+function openDb(file = process.env.DB_PATH || path.join(__dirname, '..', '..', 'data', 'kubostay.db')) {
+  if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
+  const conn = new Database(file);
+  conn.pragma('journal_mode = WAL');
+  conn.pragma('foreign_keys = ON');
+  conn.exec(SCHEMA);
+  return conn;
+}
+
+function getDb() {
+  if (!db) db = openDb();
+  return db;
+}
+
+/** Used by tests to start from a fresh in-memory database. */
+function useDb(conn) {
+  db = conn;
+  return db;
+}
+
+export { getDb, openDb, useDb };
