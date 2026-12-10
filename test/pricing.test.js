@@ -1,7 +1,11 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RateRule, WeekendRule, HolidayRule } from '../src/models/RateRule.js';
-import { quoteStay, MAX_NIGHTS } from '../src/services/pricing.js';
+import { quoteStay as realQuote, MAX_NIGHTS, DEFAULT_RULES } from '../src/services/pricing.js';
+
+// Fixed rules (weekend +20%, holiday +30%, no entrance fee) so these tests do
+// not depend on the rates saved in whatever database is open.
+const quoteStay = (args) => realQuote({ rules: DEFAULT_RULES, fees: { day: 0, overnight: 0 }, ...args });
 import { ValidationError } from '../src/utils/errors.js';
 
 const hut = { id: 1, day_rate: 800, overnight_rate: 1800 };
