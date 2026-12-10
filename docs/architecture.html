@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KuboStay · System Architecture</title>
+  <style>
+    :root {
+      --bg: #fbf8f2; --surface: #ffffff; --ink: #0b2526; --muted: #52625f; --line: #e6dccb;
+      --sea: #1f5e5d; --sea-soft: #d6f1ee;
+      --live: #1a7f4e; --live-bg: #dcf3e6;
+      --inactive: #8a5a00; --inactive-bg: #fdf0d3;
+      --sim: #3b5bab; --sim-bg: #e2e9fb;
+      --planned: #6b6b6b; --planned-bg: #ececec;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0e1717; --surface: #152222; --ink: #e8f1ef; --muted: #9fb3af; --line: #26403f;
+        --sea: #7dcbc5; --sea-soft: #173a39;
+        --live: #6ad69f; --live-bg: #123527;
+        --inactive: #f2c46b; --inactive-bg: #3a2c0e;
+        --sim: #9db4f2; --sim-bg: #1d2747;
+        --planned: #b5b5b5; --planned-bg: #2a2a2a;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Inter, ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.5; }
+    a { color: var(--sea); }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 24px 16px 64px; }
+    h1, h2, h3 { font-family: Fraunces, Georgia, serif; margin: 0; }
+    h1 { font-size: clamp(1.8rem, 4vw, 2.6rem); }
+    h2 { font-size: 1.4rem; margin: 40px 0 12px; }
+    h3 { font-size: 1rem; }
+    p { margin: 8px 0; }
+    .muted { color: var(--muted); }
+    .top { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center; font-size: .9rem; }
+    .legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+    .pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 2px 10px; font-size: .75rem; font-weight: 600; white-space: nowrap; }
+    .pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+    .live { color: var(--live); background: var(--live-bg); }
+    .inactive { color: var(--inactive); background: var(--inactive-bg); }
+    .sim { color: var(--sim); background: var(--sim-bg); }
+    .planned { color: var(--planned); background: var(--planned-bg); }
+    .layer { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+    .layer-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    .layer-head span { font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; }
+    .grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+    .box { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--bg); }
+    .box h3 { display: flex; justify-content: space-between; gap: 6px; align-items: start; }
+    .box p { font-size: .85rem; color: var(--muted); margin: 4px 0 0; }
+    .box code, td code { font-size: .8rem; }
+    .connector { text-align: center; color: var(--muted); font-size: .8rem; padding: 6px 0; }
+    .connector b { display: block; font-size: 1.1rem; color: var(--sea); line-height: 1; }
+    .flow { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+    .flow .box { flex: 1 1 170px; }
+    .arrow { align-self: center; color: var(--sea); font-weight: 700; }
+    ol { padding-left: 20px; margin: 8px 0 0; }
+    ol li { margin: 4px 0; }
+    .two { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+    table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    @media (max-width: 600px) { .arrow { transform: rotate(90deg); width: 100%; text-align: center; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <a href="/">← Back to KuboStay</a>
+      <span class="muted">ELEC3 · CS-22 · Group 7 · Updated Dec 2026</span>
+    </div>
+
+    <header style="margin-top:16px">
+      <h1>KuboStay System Architecture</h1>
+      <p class="muted" style="max-width:75ch">KuboStay is a cottage and room reservation system for beach resorts in Lingayen, Pangasinan. Guests check availability per date and book online. The server blocks double bookings and adds weekend and Philippine-holiday rates. A booking is confirmed once its 30% down payment is paid, either at the front desk or online through Xendit in test mode. Front desk staff check guests in and out, and the owner sees occupancy and income reports. It is one Node.js (Express) app that serves the pages and a JSON REST API, stores data in SQLite, and runs on Render's free plan.</p>
+      <div class="legend" aria-label="Status legend">
+        <span class="pill live">Live: built and running</span>
+        <span class="pill inactive">Inactive: set up, not switched on</span>
+        <span class="pill sim">Simulated</span>
+        <span class="pill planned">Planned</span>
+      </div>
+    </header>
+
+    <h2>Layered architecture</h2>
+
+    <section class="layer" aria-labelledby="l-users">
+      <div class="layer-head"><h3 id="l-users">1 · Users</h3><span>three roles</span></div>
+      <div class="grid">
+        <div class="box"><h3>Guest <span class="pill live">Live</span></h3><p>Signs up, checks availability, books, pays the down payment online, changes or cancels pending bookings.</p></div>
+        <div class="box"><h3>Front desk staff <span class="pill live">Live</span></h3><p>Books for walk-ins, records cash/GCash/bank payments, checks guests in and out, edits and cancels bookings.</p></div>
+        <div class="box"><h3>Resort owner <span class="pill live">Live</span></h3><p>Everything staff can do, plus manages cottages and rates, user accounts, and occupancy and income reports.</p></div>
+      </div>
+    </section>
+    <div class="connector"><b>↓</b>Browser on phone or PC · HTTPS</div>
+
+    <section class="layer" aria-labelledby="l-host">
+      <div class="layer-head"><h3 id="l-host">2 · Hosting and delivery</h3><span>free tier</span></div>
+      <div class="grid">
+        <div class="box"><h3>Render web service <span class="pill live">Live</span></h3><p>Free plan, Node 22. Start command <code>npm start</code> (<code>prestart</code> runs <code>npm install</code> first). Sleeps after 15 min idle, wakes in about a minute.</p></div>
+        <div class="box"><h3>GitHub repository <span class="pill live">Live</span></h3><p>Source code, README, this page in <code>docs/architecture.html</code>. Render redeploys on every push to <code>main</code>.</p></div>
+        <div class="box"><h3>Automatic seed <span class="pill live">Live</span></h3><p>The free plan has no permanent disk, so on start the server loads sample data whenever the database is empty.</p></div>
+      </div>
+    </section>
+    <div class="connector"><b>↓</b>HTML · CSS · JavaScript files</div>
+
+    <section class="layer" aria-labelledby="l-front">
+      <div class="layer-head"><h3 id="l-front">3 · Frontend</h3><span>static pages in <code>public/</code></span></div>
+      <div class="grid">
+        <div class="box"><h3>Booking page <span class="pill live">Live</span></h3><p><code>index.html</code>: availability search, price breakdown, weather and holiday notes.</p></div>
+        <div class="box"><h3>Guest pages <span class="pill live">Live</span></h3><p><code>login</code>, <code>register</code>, <code>my-bookings</code>: bookings, payments, online pay button.</p></div>
+        <div class="box"><h3>Staff and owner pages <span class="pill live">Live</span></h3><p><code>desk</code>, <code>cottages</code>, <code>reports</code>, <code>users</code>, <code>compare</code>, <code>architecture</code>.</p></div>
+        <div class="box"><h3>UI stack <span class="pill live">Live</span></h3><p>Tailwind CSS v4 (built to <code>public/css/app.css</code>), plain JavaScript ES modules, <code>fetch</code> for API calls, native <code>&lt;dialog&gt;</code>.</p></div>
+      </div>
+    </section>
+    <div class="connector"><b>↓</b>fetch · JSON · <code>/api/*</code> · login cookie (httpOnly JWT)</div>
+
+    <section class="layer" aria-labelledby="l-back">
+      <div class="layer-head"><h3 id="l-back">4 · Backend</h3><span>Node.js 22 · Express 5 · ES Modules · <code>src/</code></span></div>
+      <div class="grid">
+        <div class="box"><h3>Routes <span class="pill live">Live</span></h3><p>One file per resource in <code>routes/</code>: auth, cottages, availability, bookings, payments, reports, users, guests, holidays, weather.</p></div>
+        <div class="box"><h3>Controllers <span class="pill live">Live</span></h3><p><code>controllers/</code> read the request, call a service, send JSON and the status code (201, 204, …).</p></div>
+        <div class="box"><h3>Middleware <span class="pill live">Live</span></h3><p>helmet (third-party), <code>express.json()</code> (built-in), custom <code>requestLogger</code>, <code>loadUser</code> / <code>requireRole</code>, <code>validateIdParam</code>, and <code>errorHandler</code> returning <code>{ "error": "..." }</code>.</p></div>
+        <div class="box"><h3>Booking service <span class="pill live">Live</span></h3><p>Overlap check inside a transaction, recursive next-free-date suggestion, status changes through the <code>Booking</code> class.</p></div>
+        <div class="box"><h3>Pricing <span class="pill live">Live</span></h3><p><code>RateRule</code> base class with <code>WeekendRule</code> (+20%) and <code>HolidayRule</code> (+30%); the highest rule wins per date.</p></div>
+        <div class="box"><h3>Payment service <span class="pill live">Live</span></h3><p>Desk payments (cash, GCash, bank), auto-confirm at 30%, Xendit invoices and webhook check.</p></div>
+        <div class="box"><h3>Reports <span class="pill live">Live</span></h3><p>Occupancy per day, income per day and method, CSV export saved to <code>data/exports/</code>.</p></div>
+        <div class="box"><h3>Booking events <span class="pill live">Live</span></h3><p>Node <code>EventEmitter</code>: every booking, payment and check-in is written to <code>logs/audit.log</code> with <code>fs.appendFile</code> (callback).</p></div>
+      </div>
+    </section>
+    <div class="connector"><b>↓</b>SQL with <code>?</code> placeholders · built-in <code>node:sqlite</code></div>
+
+    <section class="layer" aria-labelledby="l-data">
+      <div class="layer-head"><h3 id="l-data">5 · Data</h3><span>SQLite file <code>data/kubostay.db</code></span></div>
+      <div class="grid">
+        <div class="box"><h3>users <span class="pill live">Live</span></h3><p>name, email, phone, bcrypt password hash, role (owner/staff/guest). 20+ per role.</p></div>
+        <div class="box"><h3>cottages <span class="pill live">Live</span></h3><p>code, type, capacity, day rate, overnight rate, active flag. 24 units.</p></div>
+        <div class="box"><h3>bookings <span class="pill live">Live</span></h3><p>guest, cottage, check-in, check-out (exclusive), stay type, total, amount paid, status.</p></div>
+        <div class="box"><h3>payments <span class="pill live">Live</span></h3><p>booking, amount, method, kind (down payment/balance), status, reference, Xendit invoice id.</p></div>
+      </div>
+    </section>
+    <div class="connector"><b>↓</b>HTTPS · JSON · 5–10 s timeout · cached · friendly error on failure</div>
+
+    <section class="layer" aria-labelledby="l-ext">
+      <div class="layer-head"><h3 id="l-ext">6 · External APIs and payment provider</h3><span>called from the server only</span></div>
+      <div class="grid">
+        <div class="box"><h3>Nager.Date <span class="pill live">Live</span></h3><p>PH public holidays for holiday rates. No key. Cached 12 h; a built-in list is used if the API is down.</p></div>
+        <div class="box"><h3>Open-Meteo <span class="pill live">Live</span></h3><p>16-day Lingayen forecast shown on the booking page. No key. Cached 30 min.</p></div>
+        <div class="box"><h3>Xendit (test mode) <span class="pill inactive">Inactive</span></h3><p>Hosted checkout for the down payment (GCash, Maya, cards). Switches on when a <code>xnd_development_</code> key is set; live keys are refused.</p></div>
+      </div>
+    </section>
+
+    <h2>Build and deployment pipeline</h2>
+    <div class="flow">
+      <div class="box"><h3>Local development <span class="pill live">Live</span></h3><p><code>npm test</code> (node:test) · <code>npm run dev</code> on localhost:3000 · <code>npm start</code> (installs, then starts)</p></div>
+      <span class="arrow" aria-hidden="true">→</span>
+      <div class="box"><h3>GitHub <span class="pill live">Live</span></h3><p>Feature branches → pull request → review → merge to <code>main</code></p></div>
+      <span class="arrow" aria-hidden="true">→</span>
+      <div class="box"><h3>Render build <span class="pill live">Live</span></h3><p>Auto-deploy from <code>main</code> using <code>render.yaml</code>; env vars set in the dashboard</p></div>
+      <span class="arrow" aria-hidden="true">→</span>
+      <div class="box"><h3>Live URL <span class="pill live">Live</span></h3><p>Seeds on first start · <code>/api/health</code> shows status</p></div>
+      <span class="arrow" aria-hidden="true">→</span>
+      <div class="box"><h3>Tests on every push <span class="pill planned">Planned</span></h3><p>GitHub Actions running <code>npm test</code></p></div>
+    </div>
+
+    <h2>Request pipeline: making a booking</h2>
+    <div class="flow">
+      <div class="box"><h3>1 · Validate</h3><p>Real dates, stay type, guests ≤ capacity, not in the past → <code>ValidationError</code> (400)</p></div>
+      <span class="arrow" aria-hidden="true">→</span>
+      <div class="box"><h3>2 · Holidays</h3><p><code>await</code> Nager.Date (or cache / fallback list)</p></div>
+      <span class="arrow" aria-hidden="true">→</span>
+      <div class="box"><h3>3 · Price</h3><p>Rate rules per date → total and 30% down payment</p></div>
+      <span class="arrow" aria-hidden="true">→</span>
+      <div class="box"><h3>4 · Lock and check</h3><p>Transaction: overlap query → <code>BookingConflictError</code> (409) with next free dates</p></div>
+      <span class="arrow" aria-hidden="true">→</span>
+      <div class="box"><h3>5 · Save and reply</h3><p>INSERT booking (pending) → 201 JSON</p></div>
+    </div>
+
+    <h2>Key runtime flows</h2>
+    <div class="two">
+      <section class="layer">
+        <h3>A · Guest books a cottage</h3>
+        <ol>
+          <li>Guest picks day use or overnight, dates and number of guests on the booking page.</li>
+          <li>Browser calls <code>GET /api/availability</code>; the server fetches holidays and returns every cottage with <code>available</code> and a price quote.</li>
+          <li>Browser calls <code>GET /api/weather?date=…</code> and <code>/api/holidays</code> to show the forecast and holiday notes.</li>
+          <li>Guest clicks <b>Book</b>; browser sends <code>POST /api/bookings</code> with the login cookie.</li>
+          <li>Server validates, re-prices on the server (never trusts a browser price) and checks overlaps inside a transaction.</li>
+          <li>On success it saves a <b>pending</b> booking (201); on a clash it answers 409 with the next free dates.</li>
+        </ol>
+      </section>
+      <section class="layer">
+        <h3>B · Paying the down payment online (Xendit test mode)</h3>
+        <ol>
+          <li>Guest clicks <b>Pay online</b>; browser calls <code>POST /api/bookings/:id/pay-online</code>.</li>
+          <li>Server computes the amount from the database (30% minus paid) and creates a Xendit invoice.</li>
+          <li>Guest pays on Xendit's hosted checkout; card and e-wallet details never reach our server.</li>
+          <li>Xendit calls <code>POST /api/payments/xendit/webhook</code>; the server checks the <code>x-callback-token</code>.</li>
+          <li>Server asks Xendit for the invoice (<code>GET /v2/invoices/:id</code>) and only marks it paid when the status is PAID.</li>
+          <li>The payment and booking update in one transaction; the booking becomes <b>confirmed</b>.</li>
+        </ol>
+      </section>
+      <section class="layer">
+        <h3>C · Front desk check-in and check-out</h3>
+        <ol>
+          <li>Staff open <b>Front desk → Today</b> (<code>GET /api/bookings?status=…</code>).</li>
+          <li>For a pending arrival they record the down payment (<code>POST /api/bookings/:id/payments</code>), which confirms it.</li>
+          <li><b>Check in</b> calls <code>POST /api/bookings/:id/check-in</code>; the <code>Booking</code> class refuses unpaid or early check-ins.</li>
+          <li>Before leaving, staff record the balance; <b>Check out</b> is refused while a balance remains.</li>
+        </ol>
+      </section>
+      <section class="layer">
+        <h3>What is not built yet</h3>
+        <table>
+          <tr><th>Item</th><th>Status</th></tr>
+          <tr><td>SMS/email booking confirmations</td><td><span class="pill planned">Planned</span></td></tr>
+          <tr><td>Refunds for cancelled paid bookings</td><td><span class="pill planned">Planned</span></td></tr>
+          <tr><td>Permanent hosted database (data resets when the free Render service restarts)</td><td><span class="pill planned">Planned</span></td></tr>
+          <tr><td>Online balance payment (only the down payment can be paid online)</td><td><span class="pill planned">Planned</span></td></tr>
+          <tr><td>Xendit live mode (real money is never processed)</td><td><span class="pill sim">Test mode only</span></td></tr>
+        </table>
+      </section>
+    </div>
+  </div>
+</body>
+</html>
