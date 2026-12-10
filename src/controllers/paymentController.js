@@ -1,5 +1,4 @@
 import * as payments from '../services/paymentService.js';
-import { xenditService } from '../services/xendit.js';
 import { emitBookingEvent } from '../services/events.js';
 
 function baseUrl(req) {
@@ -17,7 +16,17 @@ export function recordDesk(req, res) {
 }
 
 export async function startOnline(req, res) {
-  res.status(201).json(await payments.startOnlinePayment(req.user, req.id, baseUrl(req)));
+  res.status(201).json(await payments.startOnlinePayment(req.user, req.id, baseUrl(req), req.body || {}));
+}
+
+export function checkout(req, res) {
+  res.json(payments.getCheckout(req.user, req.id));
+}
+
+export function simulate(req, res) {
+  const result = payments.simulateOnlinePayment(req.user, req.id, req.body || {});
+  if (result.payment.status === 'paid') emitBookingEvent('payment.online', result.booking, req.user, `${result.payment.method} ${result.payment.amount} (simulated)`);
+  res.json(result);
 }
 
 export function list(req, res) {
@@ -25,7 +34,7 @@ export function list(req, res) {
 }
 
 export function onlineStatus(req, res) {
-  res.json(xenditService.status());
+  res.json(payments.onlineStatus());
 }
 
 export async function verifyOnline(req, res) {
