@@ -257,7 +257,7 @@ async function verifyReturn() {
 (async function init() {
   const user = await requireUser(['guest']);
   renderNav();
-  document.getElementById('hello').textContent = `Hi, ${user.name.split(' ')[0]}`;
+  document.getElementById('hello').textContent = `Hi, ${user.firstName || user.name.split(' ')[0]}`;
   online = await api('/payments/online/status').catch(() => ({ enabled: false, mode: 'off', methods: [] }));
   await verifyReturn();
   load();

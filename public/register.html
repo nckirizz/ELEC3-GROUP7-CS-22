@@ -11,14 +11,26 @@
 <body class="min-h-screen">
   <header id="site-header" class="sticky top-0 z-40 border-b border-sand-200 bg-white/95 backdrop-blur"></header>
   <main class="mx-auto grid max-w-md px-4 sm:px-6 lg:px-8 py-12">
+    <ol class="mb-4 flex items-center gap-2 text-xs font-medium text-slate-500" aria-label="Sign-up steps">
+      <li id="step-1-dot" class="flex items-center gap-1.5 text-sea-800"><span class="grid h-6 w-6 place-items-center rounded-full bg-sea-700 text-white">1</span>Your details</li>
+      <li aria-hidden="true" class="h-px flex-1 bg-sand-300"></li>
+      <li id="step-2-dot" class="flex items-center gap-1.5"><span class="grid h-6 w-6 place-items-center rounded-full bg-sand-200 text-slate-600">2</span>Verify email</li>
+    </ol>
+
     <form id="register-form" class="card space-y-4 p-6" novalidate>
       <h1 class="text-2xl font-semibold">Create a guest account</h1>
-      <div>
-        <label class="label" for="name">Full name</label>
-        <input class="input" id="name" name="name" autocomplete="name" required minlength="2" maxlength="80">
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="label" for="firstName">First name</label>
+          <input class="input" id="firstName" name="firstName" autocomplete="given-name" required maxlength="40">
+        </div>
+        <div>
+          <label class="label" for="lastName">Last name</label>
+          <input class="input" id="lastName" name="lastName" autocomplete="family-name" required maxlength="40">
+        </div>
       </div>
       <div>
-        <label class="label" for="email">Email</label>
+        <label class="label" for="email">Email <span class="help-tip" tabindex="0" role="img" aria-label="We send a 6-digit code to this email to make sure it is yours." data-tip="We send a 6-digit code to this email to make sure it is yours.">?</span></label>
         <input class="input" id="email" name="email" type="email" autocomplete="email" required>
       </div>
       <div>
@@ -31,8 +43,24 @@
         <p id="pw-help" class="sr-only">At least 8 characters, with a letter and a number.</p>
       </div>
       <p data-form-error class="hidden rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert"></p>
-      <button class="btn-primary w-full py-2.5" type="submit">Create account</button>
+      <button class="btn-primary w-full py-2.5" type="submit">Send me a code</button>
       <p class="text-center text-sm text-slate-600">Already have an account? <a class="font-semibold text-sea-700 underline" href="/login.html">Log in</a></p>
+    </form>
+
+    <form id="verify-form" class="card hidden space-y-4 p-6" novalidate>
+      <h1 class="text-2xl font-semibold">Check your email</h1>
+      <p class="text-sm text-slate-600">We sent a 6-digit code to <b id="sent-to"></b>. It expires in 10 minutes.</p>
+      <div id="demo-code" class="hidden rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" role="note"></div>
+      <div>
+        <label class="label" for="code">6-digit code</label>
+        <input class="input text-center font-mono text-2xl tracking-[0.5em]" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="••••••" required>
+      </div>
+      <p data-form-error class="hidden rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert"></p>
+      <button class="btn-primary w-full py-2.5" type="submit">Verify and create account</button>
+      <div class="flex items-center justify-between text-sm">
+        <button type="button" id="back-btn" class="font-semibold text-sea-700 underline">Change email</button>
+        <button type="button" id="resend-btn" class="font-semibold text-sea-700 underline disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline">Send a new code</button>
+      </div>
     </form>
   </main>
   <script type="module" src="/js/register.js"></script>
