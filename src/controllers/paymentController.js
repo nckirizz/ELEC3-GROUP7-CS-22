@@ -11,7 +11,7 @@ export function listForBooking(req, res) {
 
 export function recordDesk(req, res) {
   const result = payments.recordDeskPayment(req.user, req.id, req.body || {});
-  emitBookingEvent('payment.received', result.booking, req.user, `${result.payment.method} ${result.payment.amount}`);
+  emitBookingEvent('payment.received', result.booking, req.user, `${result.payment.method} ${result.payment.amount}`, { payment: result.payment });
   res.status(201).json(result);
 }
 
@@ -25,7 +25,8 @@ export function checkout(req, res) {
 
 export function simulate(req, res) {
   const result = payments.simulateOnlinePayment(req.user, req.id, req.body || {});
-  if (result.payment.status === 'paid') emitBookingEvent('payment.online', result.booking, req.user, `${result.payment.method} ${result.payment.amount} (simulated)`);
+  const type = result.payment.status === 'paid' ? 'payment.online' : 'payment.failed';
+  emitBookingEvent(type, result.booking, req.user, `${result.payment.method} ${result.payment.amount} (test mode)`, { payment: result.payment });
   res.json(result);
 }
 
@@ -43,6 +44,6 @@ export async function verifyOnline(req, res) {
 
 export async function xenditWebhook(req, res) {
   const payment = await payments.handleXenditWebhook(req.get('x-callback-token'), req.body);
-  if (payment.status === 'paid') emitBookingEvent('payment.online', { ref: payment.bookingRef }, null, `xendit ${payment.amount}`);
+  if (payment.status === 'paid') emitBookingEvent('payment.online', { ref: payment.bookingRef }, null, `xendit ${payment.amount}`, { payment });
   res.json({ received: true, status: payment.status });
 }
