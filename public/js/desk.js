@@ -137,13 +137,13 @@ async function loadBoard() {
       const busy = units.filter((u) => byUnit.has(u.id)).length;
       return `<section class="card p-4">
         <div class="flex items-baseline justify-between"><h2 class="text-lg font-semibold">${escapeHtml(category)}</h2>
-          <span class="text-xs text-slate-500">${units.length - busy} of ${units.length} free · ${units[0].capacity} pax</span></div>
+          <span class="text-xs text-slate-500"><b class="text-emerald-700">${units.length - busy} available</b> · <span class="text-red-700">${busy} taken</span> · ${units[0].capacity} pax</span></div>
         <div class="mt-3 grid grid-cols-4 gap-2 sm:grid-cols-5">${units.map((u) => {
           const b = byUnit.get(u.id);
-          if (!b) return `<button type="button" data-free="${u.id}" class="rounded-lg border border-sea-200 bg-sea-50 p-2 text-left text-sm hover:bg-sea-100"><b>No. ${u.unitNo}</b><span class="block text-[11px] text-sea-800">Free</span></button>`;
-          const occupied = b.status === 'checked_in';
-          return `<button type="button" data-open="${b.id}" class="rounded-lg border p-2 text-left text-sm ${occupied ? 'border-blue-300 bg-blue-100 hover:bg-blue-200' : 'border-amber-300 bg-amber-100 hover:bg-amber-200'}">
-            <b>No. ${u.unitNo}</b><span class="block truncate text-[11px]">${escapeHtml(b.guestName.split(' ')[0])}${b.balance ? ' · ₱ due' : ''}</span></button>`;
+          if (!b) return `<button type="button" data-free="${u.id}" class="rounded-lg border border-emerald-400 bg-emerald-100 p-2 text-left text-sm text-emerald-900 hover:bg-emerald-200"><b>No. ${u.unitNo}</b><span class="block text-[11px] font-medium">✓ Available</span><span class="block text-[11px]">&nbsp;</span></button>`;
+          const where = b.status === 'checked_in' ? 'in-house' : 'arriving';
+          return `<button type="button" data-open="${b.id}" class="rounded-lg border border-red-300 bg-red-100 p-2 text-left text-sm text-red-900 hover:bg-red-200">
+            <b>No. ${u.unitNo}</b><span class="block truncate text-[11px] font-medium">${escapeHtml(b.guestName.split(' ')[0])}</span><span class="block truncate text-[11px]">${where}${b.balance ? ' · ₱ due' : ''}</span></button>`;
         }).join('')}</div></section>`;
     }).join('');
   } catch (err) {
