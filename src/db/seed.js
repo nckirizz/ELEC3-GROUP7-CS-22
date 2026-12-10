@@ -1,5 +1,5 @@
 // Sample data loader. Run again any time with:  npm run seed
-// Creates 20+ users per role, 24 cottages/rooms, and 400+ bookings with
+// Creates 20+ users per role, 38 nipa huts and rooms in 7 types, and 600+ bookings with
 // payments spread from 45 days ago to 30 days ahead (relative to today,
 // so the demo always has arrivals today and upcoming bookings).
 // All names, emails and numbers are made up. Passwords are hashed.
@@ -28,33 +28,32 @@ const LAST = ['Santos', 'Reyes', 'Cruz', 'Bautista', 'Ocampo', 'Garcia', 'Mendoz
   'Flores', 'Villanueva', 'Ramos', 'Castro', 'Rivera', 'Aquino', 'Navarro', 'Salazar', 'Mercado', 'Aguilar', 'Domingo',
   'Soriano', 'De Vera', 'Fernandez', 'Manalo', 'Estrada', 'Pascual', 'Rosario', 'Velasco'];
 
-const COTTAGES = [
-  // code, name, type, capacity, day rate, overnight rate, description
-  ['NIPA-01', 'Nipa Hut Bangus', 'cottage', 8, 800, 1800, 'Open nipa hut near the shore with a long table and benches.'],
-  ['NIPA-02', 'Nipa Hut Tilapia', 'cottage', 8, 800, 1800, 'Open nipa hut under the agoho trees.'],
-  ['NIPA-03', 'Nipa Hut Alimango', 'cottage', 10, 1000, 2200, 'Large nipa hut with a grilling area.'],
-  ['NIPA-04', 'Nipa Hut Hipon', 'cottage', 6, 600, 1500, 'Small hut for families, closest to the kiddie pool.'],
-  ['NIPA-05', 'Nipa Hut Pusit', 'cottage', 6, 600, 1500, 'Small hut with sea view.'],
-  ['NIPA-06', 'Nipa Hut Talaba', 'cottage', 12, 1200, 2500, 'Big hut for barkadas, with electric fan and outlet.'],
-  ['NIPA-07', 'Nipa Hut Tahong', 'cottage', 8, 800, 1800, 'Open hut beside the shower area.'],
-  ['NIPA-08', 'Nipa Hut Dilis', 'cottage', 4, 500, 1200, 'Couple hut at the quiet end of the beach.'],
-  ['NIPA-09', 'Nipa Hut Galunggong', 'cottage', 10, 1000, 2200, 'Large hut with a karaoke outlet.'],
-  ['NIPA-10', 'Nipa Hut Lapu-Lapu', 'cottage', 15, 1500, 3000, 'Our biggest hut, good for reunions.'],
-  ['ROOM-01', 'Aircon Room Agoho', 'room', 2, 1200, 2500, 'Air-conditioned room, queen bed, own bathroom.'],
-  ['ROOM-02', 'Aircon Room Sampaguita', 'room', 2, 1200, 2500, 'Air-conditioned room, queen bed, own bathroom.'],
-  ['ROOM-03', 'Family Room Narra', 'room', 4, 1800, 3500, 'Two double beds, aircon, mini fridge.'],
-  ['ROOM-04', 'Family Room Molave', 'room', 4, 1800, 3500, 'Two double beds, aircon, balcony.'],
-  ['ROOM-05', 'Barkada Room Acacia', 'room', 6, 2200, 4200, 'Bunk beds for six, aircon, shared balcony.'],
-  ['ROOM-06', 'Barkada Room Mahogany', 'room', 8, 2600, 4800, 'Bunk beds for eight, aircon, near the pool.'],
-  ['ROOM-07', 'Fan Room Kalachuchi', 'room', 2, 700, 1500, 'Budget fan room with shared bathroom.'],
-  ['ROOM-08', 'Fan Room Gumamela', 'room', 3, 800, 1700, 'Budget fan room for three.'],
-  ['ROOM-09', 'Deluxe Room Dagat', 'room', 3, 2500, 4500, 'Sea-view deluxe room with hot shower.'],
-  ['ROOM-10', 'Deluxe Room Araw', 'room', 3, 2500, 4500, 'Sunset-view deluxe room with hot shower.'],
-  ['PAV-01', 'Function Pavilion Lingayen', 'pavilion', 60, 5000, 8000, 'Covered pavilion for events, with sound system.'],
-  ['PAV-02', 'Garden Pavilion Pangasinan', 'pavilion', 40, 3500, 6000, 'Garden pavilion for birthdays and seminars.'],
-  ['PAV-03', 'Beachfront Pavilion Limahong', 'pavilion', 30, 3000, 5500, 'Pavilion right on the sand.'],
-  ['PAV-04', 'Kubo Pavilion Capitol', 'pavilion', 20, 2000, 4000, 'Small pavilion for team buildings.'],
+// Cottage types. Each type has several numbered units, like a real resort
+// with ten identical family huts in a row along the beach.
+// [code prefix, category, type, guests, day rate, overnight rate, how many, description]
+const CATEGORIES = [
+  ['KPR', 'Kubo Pares', 'cottage', 4, 500, 1200, 6, 'Small nipa hut for couples or a family of four, at the quiet end of the beach.'],
+  ['KPM', 'Kubo Pamilya', 'cottage', 8, 800, 1800, 10, 'Open nipa hut near the shore with a long table and benches. Our most booked hut.'],
+  ['KBK', 'Kubo Barkada', 'cottage', 12, 1200, 2500, 6, 'Big hut for barkadas, with electric fan, power outlet and grilling area.'],
+  ['KRN', 'Kubo Reunion', 'cottage', 20, 2000, 3800, 3, 'Our largest huts, good for family reunions and company outings.'],
+  ['SAC', 'Silid Aircon', 'room', 2, 1200, 2500, 6, 'Air-conditioned room with a queen bed and its own bathroom.'],
+  ['SPM', 'Silid Pamilya', 'room', 4, 1800, 3500, 4, 'Air-conditioned family room with two double beds and a mini fridge.'],
+  ['SBK', 'Silid Barkada', 'room', 8, 2600, 4800, 3, 'Air-conditioned bunk room for eight, near the pool.'],
 ];
+
+/** Every unit: code KPM-01, name "Kubo Pamilya No. 1", and so on. */
+const COTTAGES = CATEGORIES.flatMap(([prefix, category, type, capacity, dayRate, overnightRate, count, description]) =>
+  Array.from({ length: count }, (_, i) => ({
+    code: `${prefix}-${String(i + 1).padStart(2, '0')}`,
+    name: `${category} No. ${i + 1}`,
+    category,
+    unitNo: i + 1,
+    type,
+    capacity,
+    day_rate: dayRate,
+    overnight_rate: overnightRate,
+    description,
+  })));
 
 /** Small seeded random generator so every seed run makes the same data. */
 function makeRandom(seed) {
@@ -115,11 +114,11 @@ async function seed({ reset = true } = {}) {
     for (const p of people) ids[p.role].push(insertUser.run(p.name, p.email, p.phone, sampleHash, p.role).lastInsertRowid);
 
     const insertCottage = db.prepare(
-      'INSERT INTO cottages (code, name, type, capacity, day_rate, overnight_rate, description) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO cottages (code, name, category, unit_no, type, capacity, day_rate, overnight_rate, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     );
     const cottages = COTTAGES.map((c) => {
-      const id = insertCottage.run(...c).lastInsertRowid;
-      return { id, code: c[0], name: c[1], type: c[2], capacity: c[3], day_rate: c[4], overnight_rate: c[5] };
+      const id = insertCottage.run(c.code, c.name, c.category, c.unitNo, c.type, c.capacity, c.day_rate, c.overnight_rate, c.description).lastInsertRowid;
+      return { ...c, id };
     });
 
     const insertBooking = db.prepare(
@@ -147,7 +146,7 @@ async function seed({ reset = true } = {}) {
     for (const cottage of cottages) {
       // Walk through the calendar for each cottage, leaving gaps, so no bookings overlap.
       let cursor = addDays(today, -45 + Math.floor(rand() * 4));
-      const isFeatured = cottage.code === 'NIPA-01' || cottage.code === 'ROOM-03';
+      const isFeatured = cottage.code === 'KPM-01' || cottage.code === 'SPM-01';
       if (isFeatured) cursor = addDays(today, -6);
       while (cursor < addDays(today, 30)) {
         const stayType = cottage.type === 'pavilion' || rand() < 0.35 ? 'day' : 'overnight';
@@ -219,7 +218,7 @@ async function seedIfEmpty() {
   return seed({ reset: false });
 }
 
-export { seed, seedIfEmpty, DEMO_ACCOUNTS, SAMPLE_PASSWORD, COTTAGES };
+export { seed, seedIfEmpty, DEMO_ACCOUNTS, SAMPLE_PASSWORD, COTTAGES, CATEGORIES };
 
 // Runs only when started directly (npm run seed), not when imported by the server or tests.
 // This is the .then() / .catch() / .finally() Promise chain from the syllabus.
