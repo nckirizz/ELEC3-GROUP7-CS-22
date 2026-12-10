@@ -49,6 +49,8 @@ CREATE TABLE IF NOT EXISTS bookings (
   amount_paid    INTEGER NOT NULL DEFAULT 0,
   status         TEXT NOT NULL DEFAULT 'pending'
                  CHECK (status IN ('pending', 'confirmed', 'checked_in', 'checked_out', 'cancelled')),
+  payment_plan   TEXT NOT NULL DEFAULT 'pay_now'
+                 CHECK (payment_plan IN ('pay_now', 'on_arrival')), -- pay 30% online now, or pay at the front desk on arrival
   notes          TEXT,
   created_by     INTEGER REFERENCES users(id),
   created_at     TEXT NOT NULL DEFAULT (datetime('now')),
@@ -62,7 +64,8 @@ CREATE TABLE IF NOT EXISTS payments (
   id                  INTEGER PRIMARY KEY AUTOINCREMENT,
   booking_id          INTEGER NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
   amount              INTEGER NOT NULL CHECK (amount > 0),
-  method              TEXT NOT NULL CHECK (method IN ('cash', 'gcash', 'bank', 'xendit')),
+  method              TEXT NOT NULL CHECK (method IN ('cash', 'gcash', 'maya', 'card', 'bank', 'xendit')),
+  source              TEXT NOT NULL DEFAULT 'desk' CHECK (source IN ('desk', 'online')),
   kind                TEXT NOT NULL CHECK (kind IN ('down_payment', 'balance')),
   status              TEXT NOT NULL DEFAULT 'paid' CHECK (status IN ('pending', 'paid', 'failed', 'expired')),
   reference           TEXT,
@@ -93,11 +96,28 @@ function runInTransaction(conn, fn) {
   };
 }
 
-/** Older database files were made before categories existed: add the new columns. */
+/** Older database files were made before some features existed: bring them up to date. */
 function addMissingColumns(conn) {
-  const columns = conn.prepare('PRAGMA table_info(cottages)').all().map((c) => c.name);
-  if (!columns.includes('category')) conn.exec("ALTER TABLE cottages ADD COLUMN category TEXT NOT NULL DEFAULT ''");
-  if (!columns.includes('unit_no')) conn.exec('ALTER TABLE cottages ADD COLUMN unit_no INTEGER NOT NULL DEFAULT 1');
+  const columnsOf = (table) => conn.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+  const cottageColumns = columnsOf('cottages');
+  if (!cottageColumns.includes('category')) conn.exec("ALTER TABLE cottages ADD COLUMN category TEXT NOT NULL DEFAULT ''");
+  if (!cottageColumns.includes('unit_no')) conn.exec('ALTER TABLE cottages ADD COLUMN unit_no INTEGER NOT NULL DEFAULT 1');
+  if (!columnsOf('bookings').includes('payment_plan')) {
+    conn.exec("ALTER TABLE bookings ADD COLUMN payment_plan TEXT NOT NULL DEFAULT 'pay_now'");
+  }
+  // The payments table got new methods (Maya, card) in its CHECK rule. SQLite cannot
+  // change a CHECK rule in place, so an old table is copied into a new one.
+  const paymentsSql = conn.prepare("SELECT sql FROM sqlite_master WHERE name = 'payments'").get()?.sql || '';
+  if (!paymentsSql.includes("'maya'")) {
+    const oldColumns = 'id, booking_id, amount, method, kind, status, reference, provider_invoice_id, checkout_url, received_by, created_at, paid_at';
+    runInTransaction(conn, () => {
+      conn.exec('ALTER TABLE payments RENAME TO payments_old');
+      conn.exec(SCHEMA); // creates the new payments table
+      conn.exec(`INSERT INTO payments (${oldColumns}, source)
+                 SELECT ${oldColumns}, CASE WHEN method = 'xendit' THEN 'online' ELSE 'desk' END FROM payments_old`);
+      conn.exec('DROP TABLE payments_old');
+    })();
+  }
 }
 
 let db = null;
