@@ -12,7 +12,7 @@
   <header id="site-header" class="sticky top-0 z-40 border-b border-sand-200 bg-white/95 backdrop-blur"></header>
   <main class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 lg:py-12">
     <div class="flex flex-wrap items-end justify-between gap-3">
-      <div><h1 class="text-3xl font-semibold">Nipa huts and rooms <span class="help-tip" tabindex="0" role="img" aria-label="Rates shown to guests. Weekend (+20%) and holiday (+30%) surcharges are added automatically." data-tip="Rates shown to guests. Weekend (+20%) and holiday (+30%) surcharges are added automatically.">?</span></h1></div>
+      <div><h1 class="text-3xl font-semibold">Nipa huts and rooms <span class="help-tip" tabindex="0" role="img" aria-label="Base rates per unit. Weekend, holiday and season surcharges and the entrance fee are set under Rates and seasons below." data-tip="Base rates per unit. Weekend, holiday and season surcharges and the entrance fee are set under Rates and seasons below.">?</span></h1></div>
       <button id="add-btn" class="btn-primary">Add cottage</button>
     </div>
     <div class="table-wrap mt-6">
@@ -21,6 +21,30 @@
         <tbody id="rows" class="divide-y divide-sand-100"></tbody>
       </table>
     </div>
+
+    <section id="rates" class="mt-12 scroll-mt-20">
+      <h2 class="text-2xl font-semibold">Rates and seasons</h2>
+      <p class="mt-1 max-w-prose text-sm text-slate-600">The price of a stay is calculated by itself: the unit's day or overnight rate for each date, plus the highest surcharge that applies to that date (weekend, holiday or season), plus the entrance fee for each guest, plus any extras. Changes apply to new bookings only.</p>
+      <form id="rates-form" class="mt-4 grid gap-6 lg:grid-cols-[1fr_1.4fr]" novalidate>
+        <div class="card space-y-4 p-5">
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="label" for="r-weekend">Weekend surcharge (%)</label><input class="input" type="number" min="0" max="200" id="r-weekend" name="weekendPercent"></div>
+            <div><label class="label" for="r-holiday">Holiday surcharge (%)</label><input class="input" type="number" min="0" max="200" id="r-holiday" name="holidayPercent"></div>
+            <div><label class="label" for="r-feeday">Entrance fee, day use (₱ per guest)</label><input class="input" type="number" min="0" max="1000" id="r-feeday" name="feeDay"></div>
+            <div><label class="label" for="r-feenight">Entrance fee, overnight (₱ per guest)</label><input class="input" type="number" min="0" max="1000" id="r-feenight" name="feeOvernight"></div>
+          </div>
+          <p class="text-xs text-slate-500">Weekend: Fri and Sat nights, or Sat and Sun for day use. Holidays: Philippine public holidays (from the Nager.Date API).</p>
+          <div id="rates-example" class="rounded-lg bg-sand-50 p-3 text-sm"></div>
+        </div>
+        <div class="card p-5">
+          <div class="flex items-center justify-between"><h3 class="font-semibold">Seasons</h3><button type="button" class="btn-ghost btn-sm" id="add-season">+ Add season</button></div>
+          <div class="mt-3 grid grid-cols-[1fr_5.5rem_5.5rem_5rem_auto] gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500"><span>Name</span><span>From (MM-DD)</span><span>To (MM-DD)</span><span>+ %</span><span></span></div>
+          <div id="season-rows" class="mt-1 space-y-2"></div>
+          <p data-form-error class="mt-3 hidden rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert"></p>
+          <div class="mt-4 flex justify-end"><button class="btn-primary" type="submit">Save rates</button></div>
+        </div>
+      </form>
+    </section>
   </main>
 
   <dialog id="cottage-dialog" class="m-auto w-[min(34rem,calc(100%-2rem))] rounded-2xl p-0 shadow-xl">

@@ -104,8 +104,67 @@ form.addEventListener('submit', async (e) => {
   });
 });
 
+// ---------- rates and seasons ----------
+const ratesForm = document.getElementById('rates-form');
+const seasonRows = document.getElementById('season-rows');
+
+function seasonRow(x = { name: '', startMd: '', endMd: '', percent: 10 }) {
+  const div = document.createElement('div');
+  div.className = 'grid grid-cols-[1fr_5.5rem_5.5rem_5rem_auto] items-center gap-2';
+  div.innerHTML = `<input class="input py-1.5" data-f="name" aria-label="Season name" maxlength="40" value="${escapeHtml(x.name)}" placeholder="Summer peak">
+    <input class="input py-1.5 font-mono" data-f="startMd" aria-label="Starts (month-day)" value="${escapeHtml(x.startMd)}" placeholder="03-15" maxlength="5">
+    <input class="input py-1.5 font-mono" data-f="endMd" aria-label="Ends (month-day)" value="${escapeHtml(x.endMd)}" placeholder="05-31" maxlength="5">
+    <input class="input py-1.5" data-f="percent" type="number" min="0" max="200" aria-label="Surcharge percent" value="${x.percent}">
+    <button type="button" class="btn-ghost btn-sm" data-remove aria-label="Remove season">✕</button>`;
+  seasonRows.append(div);
+}
+
+function example() {
+  const w = Number(ratesForm.weekendPercent.value) || 0;
+  const fee = Number(ratesForm.feeOvernight.value) || 0;
+  const weekend = Math.round(1800 * (1 + w / 100));
+  document.getElementById('rates-example').innerHTML = `<b>Example:</b> Kubo Pamilya (₱1,800 a night), Friday night, 6 guests:
+    ₱1,800 + ${w}% = ${peso(weekend)}, entrance 6 × ${peso(fee)} = ${peso(6 * fee)} → <b>${peso(weekend + 6 * fee)}</b>`;
+}
+
+async function loadRates() {
+  const r = await api('/rates');
+  ratesForm.weekendPercent.value = r.weekendPercent;
+  ratesForm.holidayPercent.value = r.holidayPercent;
+  ratesForm.feeDay.value = r.entranceFee.day;
+  ratesForm.feeOvernight.value = r.entranceFee.overnight;
+  seasonRows.innerHTML = '';
+  r.seasons.forEach(seasonRow);
+  example();
+}
+
+document.getElementById('add-season').addEventListener('click', () => seasonRow());
+seasonRows.addEventListener('click', (e) => { if (e.target.closest('[data-remove]')) e.target.closest('.grid').remove(); });
+ratesForm.addEventListener('input', example);
+ratesForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearFormError(ratesForm);
+  const seasons = [...seasonRows.children].map((row) => Object.fromEntries([...row.querySelectorAll('[data-f]')].map((i) => [i.dataset.f, i.dataset.f === 'percent' ? Number(i.value) : i.value.trim()])));
+  await withBusy(ratesForm.querySelector('[type=submit]'), 'Saving…', async () => {
+    try {
+      await api('/rates', {
+        method: 'PUT',
+        body: {
+          weekendPercent: Number(ratesForm.weekendPercent.value),
+          holidayPercent: Number(ratesForm.holidayPercent.value),
+          entranceFee: { day: Number(ratesForm.feeDay.value), overnight: Number(ratesForm.feeOvernight.value) },
+          seasons,
+        },
+      });
+      toast('Rates saved. New bookings use them from now on.');
+      loadRates();
+    } catch (err) { showFormError(ratesForm, err); }
+  });
+});
+
 (async function init() {
   await requireUser(['owner']);
   renderNav();
   load();
+  loadRates();
 })();

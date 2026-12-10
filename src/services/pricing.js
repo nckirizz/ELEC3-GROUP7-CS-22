@@ -3,6 +3,7 @@ import { WeekendRule, HolidayRule } from '../models/RateRule.js';
 import { Booking } from '../models/Booking.js';
 import { eachDate, diffDays } from '../utils/dates.js';
 import { ValidationError } from '../utils/errors.js';
+import { currentRules, currentFees } from './rateService.js';
 
 const MAX_NIGHTS = 14;
 
@@ -29,8 +30,11 @@ function checkStayDates(checkIn, checkOut, stayType) {
  * @param {string} checkOut   'YYYY-MM-DD' (exclusive)
  * @param {'day'|'overnight'} stayType
  * @param {Set<string>} holidays  dates that are PH public holidays
+ * @param {number} guests  for the entrance fee per guest
  */
-function quoteStay({ cottage, checkIn, checkOut, stayType, holidays = new Set(), rules = DEFAULT_RULES }) {
+function quoteStay({
+  cottage, checkIn, checkOut, stayType, guests = 0, holidays = new Set(), rules = currentRules(), fees = currentFees(),
+}) {
   checkStayDates(checkIn, checkOut, stayType);
   const baseRate = stayType === 'day' ? cottage.day_rate : cottage.overnight_rate;
   const dates = stayType === 'day' ? [checkIn] : eachDate(checkIn, checkOut);
@@ -44,7 +48,11 @@ function quoteStay({ cottage, checkIn, checkOut, stayType, holidays = new Set(),
     return { date, baseRate, rule: best ? best.label() : 'Regular rate', amount };
   });
 
-  const total = lines.reduce((sum, line) => sum + line.amount, 0);
+  const unitTotal = lines.reduce((sum, line) => sum + line.amount, 0);
+  // Entrance fee per guest (set by the owner; 0 turns it off).
+  const feePerGuest = Number(fees?.[stayType] || 0);
+  const entranceFee = feePerGuest * Math.max(Number(guests) || 0, 0);
+  const total = unitTotal + entranceFee;
   return {
     cottageId: cottage.id,
     stayType,
@@ -52,6 +60,10 @@ function quoteStay({ cottage, checkIn, checkOut, stayType, holidays = new Set(),
     checkOut,
     length: lines.length,
     lines,
+    unitTotal,
+    guests: Number(guests) || 0,
+    feePerGuest,
+    entranceFee,
     total,
     downPayment: Booking.computeDownPayment(total),
   };
