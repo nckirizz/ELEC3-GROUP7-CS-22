@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Create an account · KuboStay</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="min-h-screen">
+  <header id="site-header" class="sticky top-0 z-40 border-b border-sand-200 bg-white/95 backdrop-blur"></header>
+  <main class="mx-auto grid max-w-md px-4 py-12">
+    <form id="register-form" class="card space-y-4 p-6" novalidate>
+      <h1 class="text-2xl font-semibold">Create a guest account</h1>
+      <p class="text-sm text-slate-600">Book cottages online and keep track of your down payments.</p>
+      <div>
+        <label class="label" for="name">Full name</label>
+        <input class="input" id="name" name="name" autocomplete="name" required minlength="2" maxlength="80">
+      </div>
+      <div>
+        <label class="label" for="email">Email</label>
+        <input class="input" id="email" name="email" type="email" autocomplete="email" required>
+      </div>
+      <div>
+        <label class="label" for="phone">Mobile number (optional)</label>
+        <input class="input" id="phone" name="phone" inputmode="tel" placeholder="09171234567" autocomplete="tel">
+      </div>
+      <div>
+        <label class="label" for="password">Password</label>
+        <input class="input" id="password" name="password" type="password" autocomplete="new-password" required minlength="8" aria-describedby="pw-help">
+        <p id="pw-help" class="mt-1 text-xs text-slate-500">At least 8 characters, with a letter and a number.</p>
+      </div>
+      <p data-form-error class="hidden rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert"></p>
+      <button class="btn-primary w-full py-2.5" type="submit">Create account</button>
+      <p class="text-center text-sm text-slate-600">Already have an account? <a class="font-semibold text-sea-700 underline" href="/login.html">Log in</a></p>
+    </form>
+  </main>
+  <script type="module" src="/js/register.js"></script>
+</body>
+</html>
