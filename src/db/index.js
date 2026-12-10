@@ -49,6 +49,10 @@ CREATE TABLE IF NOT EXISTS bookings (
   stay_type      TEXT NOT NULL CHECK (stay_type IN ('day', 'overnight')),
   guests         INTEGER NOT NULL CHECK (guests > 0),
   total_amount   INTEGER NOT NULL,
+  addons_total   INTEGER NOT NULL DEFAULT 0,
+  approved_at    TEXT,
+  approved_by    INTEGER REFERENCES users(id),
+  refunded_amount INTEGER NOT NULL DEFAULT 0,
   amount_paid    INTEGER NOT NULL DEFAULT 0,
   status         TEXT NOT NULL DEFAULT 'pending'
                  CHECK (status IN ('pending', 'confirmed', 'checked_in', 'checked_out', 'cancelled')),
@@ -62,6 +66,105 @@ CREATE TABLE IF NOT EXISTS bookings (
   CHECK (check_out > check_in)
 );
 CREATE INDEX IF NOT EXISTS idx_bookings_cottage_dates ON bookings (cottage_id, check_in, check_out);
+
+-- Extras a guest can add to a booking (grill set, karaoke, life vests...).
+CREATE TABLE IF NOT EXISTS addons (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  code        TEXT NOT NULL UNIQUE,
+  name        TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  icon        TEXT NOT NULL DEFAULT '',
+  price       INTEGER NOT NULL CHECK (price > 0),
+  max_qty     INTEGER NOT NULL DEFAULT 1 CHECK (max_qty BETWEEN 1 AND 20),
+  is_active   INTEGER NOT NULL DEFAULT 1
+);
+
+-- Which extras each booking has. The price is copied so later price changes
+-- do not change old bookings.
+CREATE TABLE IF NOT EXISTS booking_addons (
+  booking_id  INTEGER NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
+  addon_id    INTEGER NOT NULL REFERENCES addons(id),
+  quantity    INTEGER NOT NULL CHECK (quantity > 0),
+  unit_price  INTEGER NOT NULL,
+  PRIMARY KEY (booking_id, addon_id)
+);
+
+-- One review per finished (checked-out) booking.
+CREATE TABLE IF NOT EXISTS reviews (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  booking_id  INTEGER NOT NULL UNIQUE REFERENCES bookings(id) ON DELETE CASCADE,
+  guest_id    INTEGER NOT NULL REFERENCES users(id),
+  cottage_id  INTEGER NOT NULL REFERENCES cottages(id),
+  rating      INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  comment     TEXT NOT NULL DEFAULT '',
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_reviews_cottage ON reviews (cottage_id);
+
+-- What happened and when, for the owner's activity feed.
+CREATE TABLE IF NOT EXISTS activity (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  type        TEXT NOT NULL,
+  message     TEXT NOT NULL,
+  booking_ref TEXT,
+  actor_name  TEXT,
+  actor_role  TEXT,
+  amount      INTEGER,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_activity_created ON activity (created_at);
+
+-- A screenshot of a GCash/Maya/bank transfer sent by the guest. The front
+-- desk checks it and, if it is fine, turns it into a real payment.
+CREATE TABLE IF NOT EXISTS payment_proofs (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  booking_id  INTEGER NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
+  amount      INTEGER NOT NULL CHECK (amount > 0),
+  method      TEXT NOT NULL CHECK (method IN ('gcash', 'maya', 'bank')),
+  reference   TEXT NOT NULL,
+  image       BLOB NOT NULL,
+  mime        TEXT NOT NULL,
+  status      TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  note        TEXT,
+  payment_id  INTEGER REFERENCES payments(id),
+  reviewed_by INTEGER REFERENCES users(id),
+  reviewed_at TEXT,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_proofs_status ON payment_proofs (status);
+
+-- A guest asks to cancel a booking that has payments; the front desk decides
+-- the refund (the resort policy suggests an amount).
+CREATE TABLE IF NOT EXISTS cancellation_requests (
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  booking_id       INTEGER NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
+  reason           TEXT NOT NULL DEFAULT '',
+  status           TEXT NOT NULL DEFAULT 'requested' CHECK (status IN ('requested', 'approved', 'declined')),
+  policy_percent   INTEGER NOT NULL,
+  policy_refund    INTEGER NOT NULL,
+  refund_amount    INTEGER,
+  refund_method    TEXT,
+  refund_reference TEXT,
+  note             TEXT,
+  processed_by     INTEGER REFERENCES users(id),
+  processed_at     TEXT,
+  created_at       TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Owner-editable pricing: weekend and holiday surcharges, entrance fee per guest.
+CREATE TABLE IF NOT EXISTS settings (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+-- Seasons with their own surcharge, e.g. summer peak (month-day ranges).
+CREATE TABLE IF NOT EXISTS seasons (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  name      TEXT NOT NULL,
+  start_md  TEXT NOT NULL,
+  end_md    TEXT NOT NULL,
+  percent   INTEGER NOT NULL CHECK (percent BETWEEN 0 AND 200)
+);
 
 -- One row per email that is signing up and waiting for its one-time code (OTP).
 -- Only a hash of the code is kept. The row is deleted once the account is made.
@@ -89,6 +192,7 @@ CREATE TABLE IF NOT EXISTS payments (
   provider_invoice_id TEXT,
   checkout_url        TEXT,
   received_by         INTEGER REFERENCES users(id),
+  payer_account       TEXT,
   created_at          TEXT NOT NULL DEFAULT (datetime('now')),
   paid_at             TEXT
 );
@@ -145,7 +249,32 @@ function addMissingColumns(conn) {
       conn.exec('DROP TABLE payments_old');
     })();
   }
+
+  if (!columnsOf('bookings').includes('approved_at')) {
+    conn.exec('ALTER TABLE bookings ADD COLUMN approved_at TEXT');
+    conn.exec('ALTER TABLE bookings ADD COLUMN approved_by INTEGER REFERENCES users(id)');
+    conn.exec('ALTER TABLE bookings ADD COLUMN refunded_amount INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!columnsOf('activity').includes('actor_role')) conn.exec('ALTER TABLE activity ADD COLUMN actor_role TEXT');
+  if (!columnsOf('payments').includes('payer_account')) conn.exec('ALTER TABLE payments ADD COLUMN payer_account TEXT');
+  if (!columnsOf('bookings').includes('addons_total')) conn.exec('ALTER TABLE bookings ADD COLUMN addons_total INTEGER NOT NULL DEFAULT 0');
+
+  // The list of extras is part of the system, so it is filled in even on an old database.
+  if (conn.prepare('SELECT COUNT(*) AS n FROM addons').get().n === 0) {
+    const insert = conn.prepare('INSERT INTO addons (code, name, description, icon, price, max_qty) VALUES (?, ?, ?, ?, ?, ?)');
+    for (const a of DEFAULT_ADDONS) insert.run(a.code, a.name, a.description, a.icon, a.price, a.maxQty);
+  }
 }
+
+const DEFAULT_ADDONS = [
+  { code: 'GRILL', name: 'Grill set with charcoal', description: 'Grill, tongs and a sack of charcoal', icon: '🔥', price: 150, maxQty: 3 },
+  { code: 'VIDEOKE', name: 'Videoke machine', description: 'For the whole stay, with 2 microphones', icon: '🎤', price: 500, maxQty: 1 },
+  { code: 'FAN', name: 'Electric fan', description: 'Stand fan for nipa huts', icon: '🌀', price: 100, maxQty: 4 },
+  { code: 'MATTRESS', name: 'Extra mattress', description: 'Foam mattress with pillow and blanket', icon: '🛏️', price: 200, maxQty: 6 },
+  { code: 'VEST', name: 'Life vest', description: 'Per vest, for swimming', icon: '🦺', price: 50, maxQty: 20 },
+  { code: 'ICE', name: 'Ice bucket', description: 'Cooler with tube ice, refilled once', icon: '🧊', price: 80, maxQty: 4 },
+  { code: 'BANANA', name: 'Banana boat ride', description: 'Per person, about 15 minutes', icon: '🍌', price: 250, maxQty: 20 },
+];
 
 let db = null;
 
