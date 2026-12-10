@@ -319,13 +319,18 @@ describe('payments, check-in and check-out', () => {
 });
 
 describe('online payment (Xendit, mocked)', () => {
-  test('pay-online answers 503 with a friendly message when Xendit is not switched on', async () => {
+  test('pay-online answers 503 with a friendly message when online payment is switched off', async () => {
     mock.method(xenditService, 'isEnabled', () => false);
-    const guest = await loginAs(base, 'guest');
-    const { body } = await guestBooks(guest);
-    const res = await guest.post(`/api/bookings/${body.booking.id}/pay-online`);
-    assert.equal(res.status, 503);
-    assert.match(res.body.error, /front desk/);
+    process.env.ONLINE_PAYMENTS = 'off';
+    try {
+      const guest = await loginAs(base, 'guest');
+      const { body } = await guestBooks(guest);
+      const res = await guest.post(`/api/bookings/${body.booking.id}/pay-online`);
+      assert.equal(res.status, 503);
+      assert.match(res.body.error, /front desk/);
+    } finally {
+      delete process.env.ONLINE_PAYMENTS;
+    }
   });
 
   test('webhook with a wrong token is refused (403)', async () => {
@@ -421,9 +426,136 @@ describe('reports, users and external API routes', () => {
     assert.deepEqual(res.body, { error: 'Weather forecast is not available right now' });
   });
 
-  test('online payment status is public', async () => {
+  test('online payment status is public and says simulated when there is no Xendit key', async () => {
+    delete process.env.XENDIT_SECRET_KEY;
     const res = await client(base).get('/api/payments/online/status');
     assert.equal(res.status, 200);
-    assert.equal(res.body.provider, 'Xendit');
+    assert.equal(res.body.mode, 'simulated');
+    assert.deepEqual(res.body.methods, ['gcash', 'maya', 'card']);
+  });
+});
+
+describe('payment options: pay now (cashless) or pay on arrival', () => {
+  test('a guest can reserve now and pay on arrival', async () => {
+    const res = await guestBooks(await loginAs(base, 'guest'), { paymentPlan: 'on_arrival' });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.booking.paymentPlan, 'on_arrival');
+    assert.equal(res.body.booking.status, 'pending');
+  });
+
+  test('an unknown payment option is a 400', async () => {
+    const res = await guestBooks(await loginAs(base, 'guest'), { paymentPlan: 'later-maybe' });
+    assert.equal(res.status, 400);
+    assert.equal(res.body.details.field, 'paymentPlan');
+  });
+
+  test('demo checkout: guest pays the 30% with Maya and the booking is confirmed', async () => {
+    mock.method(xenditService, 'isEnabled', () => false);
+    const guest = await loginAs(base, 'guest');
+    const { body } = await guestBooks(guest);
+    const start = await guest.post(`/api/bookings/${body.booking.id}/pay-online`, { method: 'maya', amount: 1 });
+    assert.equal(start.status, 201);
+    assert.equal(start.body.mode, 'simulated');
+    assert.equal(start.body.amount, 1080); // from the database, not the 1 sent by the browser
+    assert.match(start.body.checkoutUrl, /checkout\.html\?payment=\d+$/);
+
+    const checkout = await guest.get(`/api/payments/online/${start.body.paymentId}`);
+    assert.equal(checkout.body.payment.amount, 1080);
+
+    const paid = await guest.post(`/api/payments/online/${start.body.paymentId}/simulate`, { outcome: 'paid', method: 'maya' });
+    assert.equal(paid.status, 200);
+    assert.equal(paid.body.payment.status, 'paid');
+    assert.equal(paid.body.payment.method, 'maya');
+    assert.equal(paid.body.payment.source, 'online');
+    assert.match(paid.body.payment.reference, /^SIM-/);
+    assert.equal(paid.body.booking.status, 'confirmed');
+
+    const again = await guest.post(`/api/payments/online/${start.body.paymentId}/simulate`, { outcome: 'paid' });
+    assert.equal(again.status, 409); // cannot pay the same checkout twice
+  });
+
+  test('demo checkout: a failed payment leaves the booking pending', async () => {
+    mock.method(xenditService, 'isEnabled', () => false);
+    const guest = await loginAs(base, 'guest');
+    const { body } = await guestBooks(guest);
+    const start = await guest.post(`/api/bookings/${body.booking.id}/pay-online`, { method: 'card' });
+    const failed = await guest.post(`/api/payments/online/${start.body.paymentId}/simulate`, { outcome: 'failed' });
+    assert.equal(failed.body.payment.status, 'failed');
+    assert.equal(failed.body.booking.status, 'pending');
+  });
+
+  test('a guest can pay the full balance online before arrival', async () => {
+    mock.method(xenditService, 'isEnabled', () => false);
+    const guest = await loginAs(base, 'guest');
+    const { body } = await guestBooks(guest);
+    const start = await guest.post(`/api/bookings/${body.booking.id}/pay-online`, { method: 'gcash', full: true });
+    assert.equal(start.body.amount, 3600);
+    const paid = await guest.post(`/api/payments/online/${start.body.paymentId}/simulate`, { outcome: 'paid' });
+    assert.equal(paid.body.booking.balance, 0);
+  });
+
+  test("other guests cannot see or pay someone else's checkout", async () => {
+    mock.method(xenditService, 'isEnabled', () => false);
+    const { body } = await guestBooks(await loginAs(base, 'guest'));
+    const start = await (await loginAs(base, 'guest')).post(`/api/bookings/${body.booking.id}/pay-online`, { method: 'gcash' });
+    const other = await loginAs(base, 'guest2');
+    assert.equal((await other.get(`/api/payments/online/${start.body.paymentId}`)).status, 403);
+    assert.equal((await other.post(`/api/payments/online/${start.body.paymentId}/simulate`, { outcome: 'paid' })).status, 403);
+  });
+
+  test('front desk accepts Maya and card, with a reference number', async () => {
+    const staff = await loginAs(base, 'staff');
+    const today = todayInManila();
+    const booking = (await staff.post('/api/bookings', { guestId: ids.guest, cottageId: cottages.hut, stayType: 'overnight', guests: 2, checkIn: today, checkOut: addDays(today, 1), paymentPlan: 'on_arrival' })).body.booking;
+    const noRef = await staff.post(`/api/bookings/${booking.id}/payments`, { amount: 500, method: 'card' });
+    assert.equal(noRef.status, 400);
+    assert.match(noRef.body.error, /Card reference/);
+    const maya = await staff.post(`/api/bookings/${booking.id}/payments`, { amount: booking.totalAmount, method: 'maya', reference: 'MY123' });
+    assert.equal(maya.status, 201);
+    assert.equal(maya.body.payment.source, 'desk');
+    assert.equal(maya.body.booking.status, 'confirmed');
+  });
+});
+
+describe('front desk list: filters and sorting', () => {
+  test('sort by guest name, both directions', async () => {
+    const staff = await loginAs(base, 'staff');
+    const stay = weekdayStay();
+    await guestBooks(await loginAs(base, 'guest'), { ...stay }); // Gina
+    await guestBooks(await loginAs(base, 'guest2'), { cottageId: cottages.room, guests: 2, ...stay }); // Greg
+    const asc = (await staff.get('/api/bookings?sort=guest&dir=asc')).body.bookings.map((b) => b.guestName);
+    const desc = (await staff.get('/api/bookings?sort=guest&dir=desc')).body.bookings.map((b) => b.guestName);
+    assert.deepEqual(asc, ['Gina Guest', 'Greg Guest']);
+    assert.deepEqual(desc, ['Greg Guest', 'Gina Guest']);
+  });
+
+  test('an unknown sort column is ignored, never put into SQL', async () => {
+    const staff = await loginAs(base, 'staff');
+    const res = await staff.get('/api/bookings?sort=' + encodeURIComponent('1; DROP TABLE bookings'));
+    assert.equal(res.status, 200);
+    assert.equal((await staff.get('/api/bookings')).status, 200);
+  });
+
+  test('arrivals filter: only bookings that check in on that date', async () => {
+    const staff = await loginAs(base, 'staff');
+    const today = todayInManila();
+    await staff.post('/api/bookings', { guestId: ids.guest, cottageId: cottages.hut, stayType: 'overnight', guests: 2, checkIn: today, checkOut: addDays(today, 1) });
+    await guestBooks(await loginAs(base, 'guest2'));
+    const res = await staff.get(`/api/bookings?checkIn=${today}`);
+    assert.equal(res.body.total, 1);
+    assert.equal(res.body.bookings[0].checkIn, today);
+  });
+
+  test('departing filter: day-use guests leave the same day', async () => {
+    const staff = await loginAs(base, 'staff');
+    const today = todayInManila();
+    const day = (await staff.post('/api/bookings', { guestId: ids.guest, cottageId: cottages.hut, stayType: 'day', guests: 2, checkIn: today, paymentPlan: 'on_arrival' })).body.booking;
+    const night = (await staff.post('/api/bookings', { guestId: ids.guest2, cottageId: cottages.room, stayType: 'overnight', guests: 2, checkIn: today, checkOut: addDays(today, 1) })).body.booking;
+    for (const b of [day, night]) {
+      await staff.post(`/api/bookings/${b.id}/payments`, { amount: b.totalAmount, method: 'cash' });
+      await staff.post(`/api/bookings/${b.id}/check-in`);
+    }
+    const res = await staff.get(`/api/bookings?status=checked_in&departing=${today}`);
+    assert.deepEqual(res.body.bookings.map((b) => b.id), [day.id]);
   });
 });
