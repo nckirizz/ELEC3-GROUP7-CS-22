@@ -15,11 +15,19 @@ import {
 } from '../utils/validate.js';
 
 const ACTIVE_STATUSES = ['pending', 'confirmed', 'checked_in']; // these block the cottage
+const PAYMENT_PLANS = ['pay_now', 'on_arrival']; // pay 30% online now, or pay at the front desk on arrival
+
+// Columns the front desk table may sort by (a fixed list, so user input never becomes SQL).
+const SORTS = {
+  checkIn: 'b.check_in', guest: 'u.name', cottage: 'c.category, c.unit_no', status: 'b.status',
+  balance: '(b.total_amount - b.amount_paid)', total: 'b.total_amount', created: 'b.created_at',
+};
 const MAX_SEARCH_DAYS = 30; // how far ahead we look for the next free date
 const BOOK_AHEAD_DAYS = 365;
 
 const BOOKING_SELECT = `
   SELECT b.*, c.name AS cottage_name, c.code AS cottage_code, c.type AS cottage_type,
+         c.category AS cottage_category, c.unit_no AS cottage_unit_no,
          u.name AS guest_name, u.email AS guest_email, u.phone AS guest_phone
   FROM bookings b
   JOIN cottages c ON c.id = b.cottage_id
@@ -38,6 +46,9 @@ function toJson(row) {
     cottageName: row.cottage_name,
     cottageCode: row.cottage_code,
     cottageType: row.cottage_type,
+    cottageCategory: row.cottage_category || row.cottage_name,
+    cottageUnitNo: row.cottage_unit_no,
+    paymentPlan: row.payment_plan || 'pay_now',
     checkIn: row.check_in,
     checkOut: row.check_out,
     stayType: row.stay_type,
@@ -145,6 +156,9 @@ function readBookingInput(body) {
     stayType,
     guests: requireNumber(body, 'guests', 'Number of guests', { min: 1, max: 100, integer: true }),
     notes: optionalString(body, 'notes', 'Notes', { max: 500 }),
+    paymentPlan: body.paymentPlan === undefined || body.paymentPlan === null || body.paymentPlan === ''
+      ? 'pay_now'
+      : requireOneOf(body, 'paymentPlan', 'Payment option', PAYMENT_PLANS),
   };
 }
 
@@ -186,10 +200,10 @@ async function createBooking(actor, body) {
     }
     const result = db
       .prepare(
-        `INSERT INTO bookings (ref, guest_id, cottage_id, check_in, check_out, stay_type, guests, total_amount, notes, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO bookings (ref, guest_id, cottage_id, check_in, check_out, stay_type, guests, total_amount, notes, created_by, payment_plan)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(newRef(), guestId, input.cottageId, input.checkIn, input.checkOut, input.stayType, input.guests, quote.total, input.notes, actor.id);
+      .run(newRef(), guestId, input.cottageId, input.checkIn, input.checkOut, input.stayType, input.guests, quote.total, input.notes, actor.id, input.paymentPlan);
     return result.lastInsertRowid;
   });
   const id = insert();
@@ -216,6 +230,14 @@ function getBookingFor(actor, id) {
   return toJson(row);
 }
 
+/** ?sort=guest&dir=asc becomes "ORDER BY u.name ASC" (only names from SORTS are allowed). */
+function orderBy(query) {
+  const column = SORTS[query.sort];
+  if (!column) return 'b.check_in DESC, b.id DESC';
+  const dir = query.dir === 'asc' ? 'ASC' : 'DESC';
+  return `${column.split(', ').map((c) => `${c} ${dir}`).join(', ')}, b.id DESC`;
+}
+
 function listBookings(actor, query = {}) {
   const where = [];
   const params = [];
@@ -233,6 +255,20 @@ function listBookings(actor, query = {}) {
     where.push('b.check_in <= ? AND ? < b.check_out');
     params.push(query.date, query.date);
   }
+  if (query.checkIn) {
+    where.push('b.check_in = ?'); // arriving on this date
+    params.push(query.checkIn);
+  }
+  if (query.checkOut) {
+    where.push('b.check_out <= ?'); // leaving on or before this date
+    params.push(query.checkOut);
+  }
+  if (query.departing) {
+    // leaving on this date: day-use guests leave the same day, overnight guests on their check-out date
+    where.push("((b.stay_type = 'day' AND b.check_in <= ?) OR (b.stay_type = 'overnight' AND b.check_out <= ?))");
+    params.push(query.departing, query.departing);
+  }
+  if (query.unpaid === '1') where.push('b.amount_paid < b.total_amount');
   if (query.cottageId) {
     where.push('b.cottage_id = ?');
     params.push(Number(query.cottageId));
@@ -248,7 +284,7 @@ function listBookings(actor, query = {}) {
   const db = getDb();
   const total = db.prepare(`SELECT COUNT(*) AS n FROM bookings b JOIN cottages c ON c.id = b.cottage_id JOIN users u ON u.id = b.guest_id ${whereSql}`).get(...params).n;
   const rows = db
-    .prepare(`${BOOKING_SELECT} ${whereSql} ORDER BY b.check_in DESC, b.id DESC LIMIT ? OFFSET ?`)
+    .prepare(`${BOOKING_SELECT} ${whereSql} ORDER BY ${orderBy(query)} LIMIT ? OFFSET ?`)
     .all(...params, limit, (page - 1) * limit);
   return { total, page, limit, bookings: rows.map(toJson) };
 }
@@ -335,6 +371,8 @@ function deleteBooking(id) {
 
 export {
   ACTIVE_STATUSES,
+  PAYMENT_PLANS,
+  SORTS,
   findConflicts,
   isAvailable,
   suggestNextAvailable,

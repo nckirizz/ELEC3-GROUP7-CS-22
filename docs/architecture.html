@@ -107,8 +107,8 @@
       <div class="layer-head"><h3 id="l-front">3 · Frontend</h3><span>static pages in <code>public/</code></span></div>
       <div class="grid">
         <div class="box"><h3>Booking page <span class="pill live">Live</span></h3><p><code>index.html</code>: availability search, price breakdown, weather and holiday notes.</p></div>
-        <div class="box"><h3>Guest pages <span class="pill live">Live</span></h3><p><code>login</code>, <code>register</code>, <code>my-bookings</code>: bookings, payments, online pay button.</p></div>
-        <div class="box"><h3>Staff and owner pages <span class="pill live">Live</span></h3><p><code>desk</code>, <code>cottages</code>, <code>reports</code>, <code>users</code>, <code>compare</code>, <code>architecture</code>.</p></div>
+        <div class="box"><h3>Guest pages <span class="pill live">Live</span></h3><p><code>login</code> (one-click demo accounts), <code>register</code>, <code>my-bookings</code> (progress tracker, payment bar), <code>checkout</code> (demo payment).</p></div>
+        <div class="box"><h3>Staff and owner pages <span class="pill live">Live</span></h3><p><code>desk</code> (filter tiles, sortable table, unit board, Collect &amp; check in), <code>cottages</code>, <code>reports</code>, <code>users</code>, <code>compare</code>, <code>architecture</code>.</p></div>
         <div class="box"><h3>UI stack <span class="pill live">Live</span></h3><p>Tailwind CSS v4 (built to <code>public/css/app.css</code>), plain JavaScript ES modules, <code>fetch</code> for API calls, native <code>&lt;dialog&gt;</code>.</p></div>
       </div>
     </section>
@@ -122,7 +122,7 @@
         <div class="box"><h3>Middleware <span class="pill live">Live</span></h3><p>helmet (third-party), <code>express.json()</code> (built-in), custom <code>requestLogger</code>, <code>loadUser</code> / <code>requireRole</code>, <code>validateIdParam</code>, and <code>errorHandler</code> returning <code>{ "error": "..." }</code>.</p></div>
         <div class="box"><h3>Booking service <span class="pill live">Live</span></h3><p>Overlap check inside a transaction, recursive next-free-date suggestion, status changes through the <code>Booking</code> class.</p></div>
         <div class="box"><h3>Pricing <span class="pill live">Live</span></h3><p><code>RateRule</code> base class with <code>WeekendRule</code> (+20%) and <code>HolidayRule</code> (+30%); the highest rule wins per date.</p></div>
-        <div class="box"><h3>Payment service <span class="pill live">Live</span></h3><p>Desk payments (cash, GCash, bank), auto-confirm at 30%, Xendit invoices and webhook check.</p></div>
+        <div class="box"><h3>Payment service <span class="pill live">Live</span></h3><p>Pay now (cashless) or pay on arrival. Desk payments: cash, GCash, Maya, card, bank. Auto-confirm at 30%. Xendit invoices and webhook check.</p></div>
         <div class="box"><h3>Reports <span class="pill live">Live</span></h3><p>Occupancy per day, income per day and method, CSV export saved to <code>data/exports/</code>.</p></div>
         <div class="box"><h3>Booking events <span class="pill live">Live</span></h3><p>Node <code>EventEmitter</code>: every booking, payment and check-in is written to <code>logs/audit.log</code> with <code>fs.appendFile</code> (callback).</p></div>
       </div>
@@ -133,7 +133,7 @@
       <div class="layer-head"><h3 id="l-data">5 · Data</h3><span>SQLite file <code>data/kubostay.db</code></span></div>
       <div class="grid">
         <div class="box"><h3>users <span class="pill live">Live</span></h3><p>name, email, phone, bcrypt password hash, role (owner/staff/guest). 20+ per role.</p></div>
-        <div class="box"><h3>cottages <span class="pill live">Live</span></h3><p>code, name, category (type such as Kubo Pamilya), unit no., capacity, day and overnight rates, active flag. 38 units in 7 types.</p></div>
+        <div class="box"><h3>cottages <span class="pill live">Live</span></h3><p>code, name, category (type such as Kubo Pamilya), unit no., capacity, day and overnight rates, active flag. 29 units in 6 types.</p></div>
         <div class="box"><h3>bookings <span class="pill live">Live</span></h3><p>guest, cottage, check-in, check-out (exclusive), stay type, total, amount paid, status.</p></div>
         <div class="box"><h3>payments <span class="pill live">Live</span></h3><p>booking, amount, method, kind (down payment/balance), status, reference, Xendit invoice id.</p></div>
       </div>
@@ -145,7 +145,8 @@
       <div class="grid">
         <div class="box"><h3>Nager.Date <span class="pill live">Live</span></h3><p>PH public holidays for holiday rates. No key. Cached 12 h; a built-in list is used if the API is down.</p></div>
         <div class="box"><h3>Open-Meteo <span class="pill live">Live</span></h3><p>16-day Lingayen forecast shown on the booking page. No key. Cached 30 min.</p></div>
-        <div class="box"><h3>Xendit (test mode) <span class="pill inactive">Inactive</span></h3><p>Hosted checkout for the down payment (GCash, Maya, cards). Switches on when a <code>xnd_development_</code> key is set; live keys are refused.</p></div>
+        <div class="box"><h3>Xendit (test mode) <span class="pill inactive">Inactive</span></h3><p>Hosted checkout for GCash, Maya and cards. Switches on when a <code>xnd_development_</code> key is set; live keys are refused.</p></div>
+        <div class="box"><h3>Demo checkout <span class="pill sim">Simulated</span></h3><p>Used while there is no Xendit key: <code>checkout.html</code> lets the guest choose GCash, Maya or card and simulate success or failure. Labelled "no real money"; asks for no card or wallet details.</p></div>
       </div>
     </section>
 
@@ -189,7 +190,7 @@
         </ol>
       </section>
       <section class="layer">
-        <h3>B · Paying the down payment online (Xendit test mode)</h3>
+        <h3>B · Paying online: GCash, Maya or card (Xendit test mode, or the demo checkout)</h3>
         <ol>
           <li>Guest clicks <b>Pay online</b>; browser calls <code>POST /api/bookings/:id/pay-online</code>.</li>
           <li>Server computes the amount from the database (30% minus paid) and creates a Xendit invoice.</li>
@@ -198,6 +199,7 @@
           <li>Server asks Xendit for the invoice (<code>GET /v2/invoices/:id</code>) and only marks it paid when the status is PAID.</li>
           <li>The payment and booking update in one transaction; the booking becomes <b>confirmed</b>.</li>
         </ol>
+        <p class="note">Without a Xendit key (as in the class demo), steps 3–5 are replaced by <code>checkout.html</code>: the guest picks GCash, Maya or card and presses <i>simulate success</i> or <i>simulate failure</i> (<code>POST /api/payments/online/:id/simulate</code>). Guests who chose <b>pay on arrival</b> skip this; the front desk uses <b>Collect &amp; check in</b>.</p>
       </section>
       <section class="layer">
         <h3>C · Front desk check-in and check-out</h3>

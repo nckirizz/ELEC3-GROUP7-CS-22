@@ -1,5 +1,5 @@
 // Sample data loader. Run again any time with:  npm run seed
-// Creates 20+ users per role, 38 nipa huts and rooms in 7 types, and 600+ bookings with
+// Creates 20+ users per role, 29 nipa huts and rooms in 6 types, and 600+ bookings with
 // payments spread from 45 days ago to 30 days ahead (relative to today,
 // so the demo always has arrivals today and upcoming bookings).
 // All names, emails and numbers are made up. Passwords are hashed.
@@ -32,13 +32,12 @@ const LAST = ['Santos', 'Reyes', 'Cruz', 'Bautista', 'Ocampo', 'Garcia', 'Mendoz
 // with ten identical family huts in a row along the beach.
 // [code prefix, category, type, guests, day rate, overnight rate, how many, description]
 const CATEGORIES = [
-  ['KPR', 'Kubo Pares', 'cottage', 4, 500, 1200, 6, 'Small nipa hut for couples or a family of four, at the quiet end of the beach.'],
-  ['KPM', 'Kubo Pamilya', 'cottage', 8, 800, 1800, 10, 'Open nipa hut near the shore with a long table and benches. Our most booked hut.'],
-  ['KBK', 'Kubo Barkada', 'cottage', 12, 1200, 2500, 6, 'Big hut for barkadas, with electric fan, power outlet and grilling area.'],
+  ['KPR', 'Kubo Pares', 'cottage', 4, 500, 1200, 5, 'Small nipa hut for couples or a family of four, at the quiet end of the beach.'],
+  ['KPM', 'Kubo Pamilya', 'cottage', 8, 800, 1800, 7, 'Open nipa hut near the shore with a long table and benches. Our most booked hut.'],
+  ['KBK', 'Kubo Barkada', 'cottage', 12, 1200, 2500, 5, 'Big hut for barkadas, with electric fan, power outlet and grilling area.'],
   ['KRN', 'Kubo Reunion', 'cottage', 20, 2000, 3800, 3, 'Our largest huts, good for family reunions and company outings.'],
-  ['SAC', 'Silid Aircon', 'room', 2, 1200, 2500, 6, 'Air-conditioned room with a queen bed and its own bathroom.'],
+  ['SAC', 'Silid Aircon', 'room', 2, 1200, 2500, 5, 'Air-conditioned room with a queen bed and its own bathroom.'],
   ['SPM', 'Silid Pamilya', 'room', 4, 1800, 3500, 4, 'Air-conditioned family room with two double beds and a mini fridge.'],
-  ['SBK', 'Silid Barkada', 'room', 8, 2600, 4800, 3, 'Air-conditioned bunk room for eight, near the pool.'],
 ];
 
 /** Every unit: code KPM-01, name "Kubo Pamilya No. 1", and so on. */
@@ -122,12 +121,12 @@ async function seed({ reset = true } = {}) {
     });
 
     const insertBooking = db.prepare(
-      `INSERT INTO bookings (ref, guest_id, cottage_id, check_in, check_out, stay_type, guests, total_amount, amount_paid, status, notes, created_by, created_at, checked_in_at, checked_out_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO bookings (ref, guest_id, cottage_id, check_in, check_out, stay_type, guests, total_amount, amount_paid, status, notes, created_by, created_at, checked_in_at, checked_out_at, payment_plan)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     const insertPayment = db.prepare(
-      `INSERT INTO payments (booking_id, amount, method, kind, status, reference, received_by, created_at, paid_at)
-       VALUES (?, ?, ?, ?, 'paid', ?, ?, ?, ?)`,
+      `INSERT INTO payments (booking_id, amount, method, source, kind, status, reference, received_by, created_at, paid_at)
+       VALUES (?, ?, ?, ?, ?, 'paid', ?, ?, ?, ?)`,
     );
     const pick = (list) => list[Math.floor(rand() * list.length)];
     const notes = [null, null, null, 'Birthday celebration', 'Family reunion', 'Will arrive around 9 AM', 'Needs extra chairs', 'Company outing', 'Requests grilling area'];
@@ -135,10 +134,13 @@ async function seed({ reset = true } = {}) {
     let bookingCount = 0;
     let paymentCount = 0;
 
+    // Down payments are often paid online before arrival; balances mostly at the desk.
     function addPayment(bookingId, amount, kind, day, staffId) {
-      const method = pick(['cash', 'cash', 'gcash', 'bank']);
-      const res = insertPayment.run(bookingId, amount, method, kind, null, staffId, `${day} 09:00:00`, `${day} ${10 + Math.floor(rand() * 8)}:15:00`);
-      const reference = method === 'cash' ? `OR-${String(res.lastInsertRowid).padStart(6, '0')}` : `${method === 'gcash' ? 'GC' : 'BK'}${Math.floor(1e9 + rand() * 9e9)}`;
+      const online = kind === 'down_payment' && rand() < 0.45;
+      const method = online ? pick(['gcash', 'gcash', 'maya', 'card']) : pick(['cash', 'cash', 'cash', 'gcash', 'maya', 'card', 'bank']);
+      const res = insertPayment.run(bookingId, amount, method, online ? 'online' : 'desk', kind, null, online ? null : staffId, `${day} 09:00:00`, `${day} ${10 + Math.floor(rand() * 8)}:15:00`);
+      const prefix = online ? 'SIM-' : { gcash: 'GC', maya: 'MY', card: 'CD', bank: 'BK' }[method];
+      const reference = method === 'cash' && !online ? `OR-${String(res.lastInsertRowid).padStart(6, '0')}` : `${prefix}${Math.floor(1e9 + rand() * 9e9)}`;
       db.prepare('UPDATE payments SET reference = ? WHERE id = ?').run(reference, res.lastInsertRowid);
       paymentCount += 1;
     }
@@ -182,6 +184,8 @@ async function seed({ reset = true } = {}) {
           `${createdAt} 08:30:00`,
           status === 'checked_in' || status === 'checked_out' ? `${checkIn} 14:05:00` : null,
           status === 'checked_out' ? `${addDays(checkOut, stayType === 'day' ? -1 : 0)} 11:40:00` : null,
+          // Unpaid upcoming bookings: most guests chose to pay on arrival.
+          status === 'pending' && rand() < 0.7 ? 'on_arrival' : 'pay_now',
         );
         bookingCount += 1;
         if (paid > 0) {

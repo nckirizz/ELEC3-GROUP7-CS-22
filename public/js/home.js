@@ -16,6 +16,7 @@ let lastSearch = null; // { stayType, checkIn, checkOut, guests }
 let items = [];
 let typeFilter = '';
 let selected = null;
+let online = { enabled: false, mode: 'off' };
 
 const today = todayManila();
 form.checkIn.min = today;
@@ -249,14 +250,22 @@ results.addEventListener('click', (e) => {
   selected = items.find((c) => String(c.id) === btn.dataset.book);
   const q = selected.quote;
   document.getElementById('book-summary').innerHTML = `
-    ${cottageImage(selected, 'rounded-xl')}
+    ${cottageImage(selected, 'rounded-xl max-h-40')}
     <p class="text-base font-semibold">${escapeHtml(selected.name)}</p>
     <p>${formatDate(q.checkIn)}${q.stayType === 'overnight' ? ` → ${formatDate(q.checkOut)} (${q.length} night${q.length > 1 ? 's' : ''})` : ' · day use'} · ${lastSearch.guests} guest(s)</p>
     <div class="rounded-lg bg-sand-50 p-3">
       <div class="flex justify-between"><span>Total</span><b>${peso(q.total)}</b></div>
       <div class="flex justify-between"><span>Down payment to confirm (30%)</span><b class="text-coral-600">${peso(q.downPayment)}</b></div>
     </div>
-    <p class="text-xs text-slate-500">Your booking stays <b>pending</b> until the down payment is paid online or at the front desk. The balance is paid on check-in day.</p>`;
+    <p class="text-xs text-slate-500">The 30% down payment confirms your unit. The balance is paid at the front desk.</p>`;
+  // Online payment off? Only "pay on arrival" is possible.
+  const payNow = bookForm.querySelector('input[value="pay_now"]');
+  document.getElementById('pay-now-option').classList.toggle('hidden', !online.enabled);
+  if (!online.enabled) bookForm.querySelector('input[value="on_arrival"]').checked = true;
+  else payNow.checked = true;
+  const note = document.getElementById('pay-mode-note');
+  note.classList.toggle('hidden', online.mode !== 'simulated');
+  note.textContent = 'Demo mode: the online checkout is simulated for this class project. No real money is charged.';
   clearFormError(bookForm);
   useFallbackImages(document.getElementById('book-summary'));
   dialog.showModal();
@@ -269,11 +278,23 @@ bookForm.addEventListener('submit', async (e) => {
   clearFormError(bookForm);
   await withBusy(document.getElementById('book-submit'), 'Booking…', async () => {
     try {
+      const paymentPlan = bookForm.querySelector('input[name="paymentPlan"]:checked').value;
       const { booking } = await api('/bookings', {
         method: 'POST',
-        body: { cottageId: selected.id, ...lastSearch, guests: Number(lastSearch.guests), notes: bookForm.notes.value },
+        body: { cottageId: selected.id, ...lastSearch, guests: Number(lastSearch.guests), notes: bookForm.notes.value, paymentPlan },
       });
-      location.href = `/my-bookings.html?new=${booking.id}`;
+      if (paymentPlan === 'on_arrival') {
+        location.href = `/my-bookings.html?new=${booking.id}&plan=on_arrival`;
+        return;
+      }
+      // Pay now: open the checkout for the 30% down payment.
+      const method = bookForm.querySelector('input[name="method"]:checked').value;
+      try {
+        const { checkoutUrl } = await api(`/bookings/${booking.id}/pay-online`, { method: 'POST', body: { method } });
+        location.href = checkoutUrl;
+      } catch (err) {
+        location.href = `/my-bookings.html?new=${booking.id}&payfail=1`;
+      }
     } catch (err) {
       showFormError(bookForm, err);
     }
@@ -282,6 +303,7 @@ bookForm.addEventListener('submit', async (e) => {
 
 (async function init() {
   user = await renderNav();
+  online = await api('/payments/online/status').catch(() => ({ enabled: false, mode: 'off' }));
   const saved = sessionStorage.getItem('kubostay:search');
   if (saved && user) {
     sessionStorage.removeItem('kubostay:search');

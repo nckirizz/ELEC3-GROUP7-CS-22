@@ -84,7 +84,7 @@ async function load() {
     })), { format: peso });
     document.getElementById('inc-table').innerHTML = table(['Date', 'Collected'], inc.days.map((d) => [d.date, peso(d.total)]));
 
-    const methodNames = { cash: 'Cash', gcash: 'GCash', bank: 'Bank transfer', xendit: 'Online (Xendit test)' };
+    const methodNames = { cash: 'Cash', gcash: 'GCash', maya: 'Maya', card: 'Card', bank: 'Bank transfer', xendit: 'Online (Xendit test)' };
     barList(document.getElementById('methods'), Object.entries(inc.byMethod).map(([k, v]) => ({ label: methodNames[k] || k, value: v })).sort((a, b) => b.value - a.value), peso);
     barList(document.getElementById('top'), occ.cottages.slice(0, 8).map((c) => ({ label: c.name, value: c.daysBooked })), (v) => `${v} day${v === 1 ? '' : 's'}`);
   } catch (err) {

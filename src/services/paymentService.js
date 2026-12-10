@@ -1,6 +1,11 @@
-// Payments: cash/GCash/bank payments recorded by the front desk, and online
-// down payments through Xendit (test mode).
+// Payments.
+// 1. At the front desk: cash, GCash, Maya, card or bank transfer, recorded by staff.
+// 2. Online (cashless), before arrival: GCash, Maya or card.
+//    - With a Xendit TEST key: Xendit's hosted checkout (test mode, no real money).
+//    - Without a key: a demo checkout on our own site, clearly labelled
+//      "simulated", so the flow can be shown in class. Turn it off with ONLINE_PAYMENTS=off.
 
+import crypto from 'node:crypto';
 import { getDb } from '../db/index.js';
 import { Booking } from '../models/Booking.js';
 import { getBookingRow, getBookingById } from './bookingService.js';
@@ -10,7 +15,11 @@ import {
 } from '../utils/errors.js';
 import { requireNumber, requireOneOf, optionalString } from '../utils/validate.js';
 
-const DESK_METHODS = ['cash', 'gcash', 'bank'];
+const DESK_METHODS = ['cash', 'gcash', 'maya', 'card', 'bank'];
+const ONLINE_METHODS = ['gcash', 'maya', 'card'];
+const METHOD_NAMES = { cash: 'Cash', gcash: 'GCash', maya: 'Maya', card: 'Card', bank: 'Bank transfer', xendit: 'Online' };
+// Xendit's payment channel names -> ours
+const XENDIT_CHANNELS = { GCASH: 'gcash', PAYMAYA: 'maya', MAYA: 'maya', CREDIT_CARD: 'card', DEBIT_CARD: 'card' };
 
 function paymentJson(row) {
   return {
@@ -20,6 +29,8 @@ function paymentJson(row) {
     guestName: row.guest_name,
     amount: row.amount,
     method: row.method,
+    methodName: METHOD_NAMES[row.method] || row.method,
+    source: row.source || 'desk',
     kind: row.kind,
     status: row.status,
     reference: row.reference,
@@ -57,7 +68,7 @@ function recordDeskPayment(actor, bookingId, body) {
   const method = requireOneOf(body, 'method', 'Payment method', DESK_METHODS);
   const reference = optionalString(body, 'reference', 'Reference number', { max: 60 });
   if (method !== 'cash' && !reference) {
-    throw new ValidationError('Enter the GCash or bank reference number', { field: 'reference' });
+    throw new ValidationError(`Enter the ${METHOD_NAMES[method]} reference or approval number`, { field: 'reference' });
   }
 
   const db = getDb();
@@ -67,8 +78,8 @@ function recordDeskPayment(actor, bookingId, body) {
     applyToBooking(db, row, amount);
     const result = db
       .prepare(
-        `INSERT INTO payments (booking_id, amount, method, kind, status, reference, received_by, paid_at)
-         VALUES (?, ?, ?, ?, 'paid', ?, ?, datetime('now'))`,
+        `INSERT INTO payments (booking_id, amount, method, source, kind, status, reference, received_by, paid_at)
+         VALUES (?, ?, ?, 'desk', ?, 'paid', ?, ?, datetime('now'))`,
       )
       .run(bookingId, amount, method, kind, reference, actor.id);
     if (method === 'cash') {
@@ -103,42 +114,120 @@ function listPayments(query = {}) {
   return getDb().prepare(sql).all(...params, limit).map(paymentJson);
 }
 
-/** Guest starts an online down payment. The amount comes from the database, never from the browser. */
-async function startOnlinePayment(actor, bookingId, baseUrl) {
-  if (!xenditService.isEnabled()) {
-    throw new ExternalServiceError('Xendit', 'Online payment is not switched on. Please pay at the front desk.');
+/** Which online payment is available: Xendit test mode, our demo checkout, or none. */
+function onlineMode() {
+  if (xenditService.isEnabled()) return 'test';
+  if (process.env.ONLINE_PAYMENTS === 'off') return 'off';
+  return 'simulated';
+}
+
+function onlineStatus() {
+  const mode = onlineMode();
+  return {
+    enabled: mode !== 'off',
+    mode,
+    provider: mode === 'test' ? 'Xendit' : mode === 'simulated' ? 'Demo checkout' : 'Xendit',
+    methods: mode === 'off' ? [] : ONLINE_METHODS,
+    note: mode === 'simulated' ? 'Simulated payment for the class demo. No real money is moved.' : undefined,
+  };
+}
+
+/** How much the guest pays online now: the rest of the 30% down payment, or the whole balance. */
+function amountDueOnline(row, full) {
+  const booking = new Booking(row);
+  if (row.status === 'pending' && !full) return booking.downPaymentRequired - booking.amountPaid;
+  return booking.balance;
+}
+
+/**
+ * Guest pays online (cashless) before arrival.
+ * The amount always comes from the database, never from the browser.
+ * body.full = true pays the whole balance instead of only the down payment.
+ */
+async function startOnlinePayment(actor, bookingId, baseUrl, body = {}) {
+  const mode = onlineMode();
+  if (mode === 'off') {
+    throw new ExternalServiceError('Online payment', 'Online payment is not switched on. Please pay at the front desk.');
   }
   const row = getBookingRow(bookingId);
   if (actor.role === 'guest' && row.guest_id !== actor.id) throw new ForbiddenError();
-  if (row.status !== 'pending') throw new ConflictError('Online payment is only for the down payment of a pending booking');
-  const booking = new Booking(row);
-  const amount = booking.downPaymentRequired - booking.amountPaid;
-  if (amount <= 0) throw new ConflictError('The down payment is already paid');
-
+  if (!['pending', 'confirmed'].includes(row.status)) throw new ConflictError('Online payment is only for upcoming bookings');
+  const amount = amountDueOnline(row, body.full === true || body.full === 'true');
+  if (amount <= 0) throw new ConflictError('Nothing left to pay online for this booking');
+  const kind = row.amount_paid === 0 ? 'down_payment' : 'balance';
   const db = getDb();
-  // Reuse an open checkout instead of creating a second invoice.
+
+  if (mode === 'simulated') {
+    const method = body.method ? requireOneOf(body, 'method', 'Payment method', ONLINE_METHODS) : 'gcash';
+    db.prepare("UPDATE payments SET status = 'expired' WHERE booking_id = ? AND source = 'online' AND status = 'pending'").run(bookingId);
+    const id = db
+      .prepare("INSERT INTO payments (booking_id, amount, method, source, kind, status) VALUES (?, ?, ?, 'online', ?, 'pending')")
+      .run(bookingId, amount, method, kind).lastInsertRowid;
+    const checkoutUrl = `${baseUrl}/checkout.html?payment=${id}`;
+    db.prepare('UPDATE payments SET checkout_url = ? WHERE id = ?').run(checkoutUrl, id);
+    return { paymentId: id, checkoutUrl, amount, mode };
+  }
+
+  // Xendit test mode. Reuse an open checkout instead of creating a second invoice.
   const open = db.prepare("SELECT * FROM payments WHERE booking_id = ? AND method = 'xendit' AND status = 'pending'").get(bookingId);
-  if (open && open.amount === amount) return { paymentId: open.id, checkoutUrl: open.checkout_url, amount };
+  if (open && open.amount === amount) return { paymentId: open.id, checkoutUrl: open.checkout_url, amount, mode };
 
   const insert = db
-    .prepare("INSERT INTO payments (booking_id, amount, method, kind, status) VALUES (?, ?, 'xendit', 'down_payment', 'pending')")
-    .run(bookingId, amount);
+    .prepare("INSERT INTO payments (booking_id, amount, method, source, kind, status) VALUES (?, ?, 'xendit', 'online', ?, 'pending')")
+    .run(bookingId, amount, kind);
   const paymentId = insert.lastInsertRowid;
   try {
     const invoice = await xenditService.createInvoice({
       externalId: `${row.ref}-P${paymentId}`,
       amount,
-      description: `KuboStay down payment for ${row.ref} (${row.cottage_name}, ${row.check_in})`,
+      description: `KuboStay payment for ${row.ref} (${row.cottage_name}, ${row.check_in})`,
       payerEmail: row.guest_email,
       successUrl: `${baseUrl}/my-bookings.html?paid=${paymentId}`,
       failureUrl: `${baseUrl}/my-bookings.html?failed=${paymentId}`,
     });
     db.prepare('UPDATE payments SET provider_invoice_id = ?, checkout_url = ? WHERE id = ?').run(invoice.id, invoice.invoice_url, paymentId);
-    return { paymentId, checkoutUrl: invoice.invoice_url, amount };
+    return { paymentId, checkoutUrl: invoice.invoice_url, amount, mode };
   } catch (err) {
     db.prepare("UPDATE payments SET status = 'failed' WHERE id = ?").run(paymentId);
     throw err;
   }
+}
+
+/** Details for our demo checkout page. */
+function getCheckout(actor, paymentId) {
+  const payment = getPayment(paymentId);
+  const row = getBookingRow(payment.bookingId);
+  if (actor.role === 'guest' && row.guest_id !== actor.id) throw new ForbiddenError();
+  return {
+    payment,
+    booking: getBookingById(row.id),
+    mode: onlineMode(),
+  };
+}
+
+/** Demo checkout result (only when there is no Xendit key): marks the payment paid or failed. */
+function simulateOnlinePayment(actor, paymentId, body = {}) {
+  if (onlineMode() !== 'simulated') throw new ConflictError('The demo checkout is off because real test payments are switched on');
+  const db = getDb();
+  const payment = db.prepare("SELECT * FROM payments WHERE id = ? AND source = 'online'").get(paymentId);
+  if (!payment) throw new NotFoundError('Online payment');
+  const row = getBookingRow(payment.booking_id);
+  if (actor.role === 'guest' && row.guest_id !== actor.id) throw new ForbiddenError();
+  if (payment.status !== 'pending') throw new ConflictError(`This payment is already ${payment.status}`);
+  const outcome = requireOneOf(body, 'outcome', 'Outcome', ['paid', 'failed']);
+  const method = body.method ? requireOneOf(body, 'method', 'Payment method', ONLINE_METHODS) : payment.method;
+
+  if (outcome === 'failed') {
+    db.prepare("UPDATE payments SET status = 'failed', method = ? WHERE id = ?").run(method, paymentId);
+  } else {
+    db.transaction(() => {
+      applyToBooking(db, getBookingRow(payment.booking_id), payment.amount);
+      const reference = `SIM-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+      db.prepare("UPDATE payments SET status = 'paid', method = ?, reference = ?, paid_at = datetime('now') WHERE id = ?")
+        .run(method, reference, paymentId);
+    })();
+  }
+  return { payment: getPayment(paymentId), booking: getBookingById(payment.booking_id) };
 }
 
 /**
@@ -147,9 +236,9 @@ async function startOnlinePayment(actor, bookingId, baseUrl) {
  */
 async function syncOnlinePayment(paymentId) {
   const db = getDb();
-  const payment = db.prepare("SELECT * FROM payments WHERE id = ? AND method = 'xendit'").get(paymentId);
+  const payment = db.prepare("SELECT * FROM payments WHERE id = ? AND source = 'online'").get(paymentId);
   if (!payment) throw new NotFoundError('Online payment');
-  if (payment.status !== 'pending') return getPayment(paymentId);
+  if (payment.status !== 'pending' || payment.method !== 'xendit') return getPayment(paymentId);
   if (!payment.provider_invoice_id) throw new ConflictError('This payment has no Xendit invoice');
 
   const invoice = await xenditService.getInvoice(payment.provider_invoice_id);
@@ -158,8 +247,9 @@ async function syncOnlinePayment(paymentId) {
     db.transaction(() => {
       const row = getBookingRow(payment.booking_id);
       applyToBooking(db, row, payment.amount);
-      db.prepare("UPDATE payments SET status = 'paid', paid_at = datetime('now'), reference = ? WHERE id = ?")
-        .run(`XN-${invoice.id}`, paymentId);
+      const channel = XENDIT_CHANNELS[String(invoice.payment_channel || '').toUpperCase()] || 'xendit';
+      db.prepare("UPDATE payments SET status = 'paid', paid_at = datetime('now'), reference = ?, method = ? WHERE id = ?")
+        .run(`XN-${invoice.id}`, channel, paymentId);
     })();
   } else if (status === 'EXPIRED') {
     db.prepare("UPDATE payments SET status = 'expired' WHERE id = ?").run(paymentId);
@@ -183,6 +273,12 @@ export {
   listPayments,
   getPayment,
   startOnlinePayment,
+  simulateOnlinePayment,
+  getCheckout,
+  onlineStatus,
+  onlineMode,
+  DESK_METHODS,
+  ONLINE_METHODS,
   syncOnlinePayment,
   handleXenditWebhook,
   receiptNumber,

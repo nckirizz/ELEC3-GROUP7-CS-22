@@ -3,821 +3,909 @@
 > node --test
 
 TAP version 13
-# (node:606) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (node:1088) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: basics
     # Subtest: GET /api/health
     ok 1 - GET /api/health
       ---
-      duration_ms: 50.150171
+      duration_ms: 64.922372
       type: 'test'
       ...
     # Subtest: unknown API path gives a JSON 404
     ok 2 - unknown API path gives a JSON 404
       ---
-      duration_ms: 20.63109
+      duration_ms: 16.597936
       type: 'test'
       ...
     # Subtest: broken JSON gives a 400 in the same error format
     ok 3 - broken JSON gives a 400 in the same error format
       ---
-      duration_ms: 12.866991
+      duration_ms: 17.718627
       type: 'test'
       ...
     1..3
 ok 1 - basics
   ---
-  duration_ms: 86.740926
+  duration_ms: 101.29255
   type: 'suite'
   ...
 # Subtest: auth
     # Subtest: register creates a guest, hashes the password and sets an httpOnly cookie
     ok 1 - register creates a guest, hashes the password and sets an httpOnly cookie
       ---
-      duration_ms: 87.005502
+      duration_ms: 79.116862
       type: 'test'
       ...
     # Subtest: register validates email and password (400)
     ok 2 - register validates email and password (400)
       ---
-      duration_ms: 9.249413
+      duration_ms: 10.00135
       type: 'test'
       ...
     # Subtest: duplicate email is a 409
     ok 3 - duplicate email is a 409
       ---
-      duration_ms: 6.133751
+      duration_ms: 5.157919
       type: 'test'
       ...
     # Subtest: wrong password is a 401 with a generic message
     ok 4 - wrong password is a 401 with a generic message
       ---
-      duration_ms: 6.40532
+      duration_ms: 6.428397
       type: 'test'
       ...
     # Subtest: new user can log in right after registering (panel live test)
     ok 5 - new user can log in right after registering (panel live test)
       ---
-      duration_ms: 144.685407
+      duration_ms: 149.271484
       type: 'test'
       ...
     # Subtest: /api/auth/me shows null when logged out and the user when logged in
     ok 6 - /api/auth/me shows null when logged out and the user when logged in
       ---
-      duration_ms: 12.837393
+      duration_ms: 13.238817
       type: 'test'
       ...
     1..6
 ok 2 - auth
   ---
-  duration_ms: 266.946714
+  duration_ms: 264.006195
   type: 'suite'
   ...
 # Subtest: cottages
     # Subtest: anyone can list cottages
     ok 1 - anyone can list cottages
       ---
-      duration_ms: 4.383764
+      duration_ms: 5.030713
       type: 'test'
       ...
     # Subtest: guests cannot add cottages (403), owners can (201)
     ok 2 - guests cannot add cottages (403), owners can (201)
       ---
-      duration_ms: 13.178868
+      duration_ms: 16.440714
       type: 'test'
       ...
     # Subtest: cottage validation: negative rate (400) and duplicate code (409)
     ok 3 - cottage validation: negative rate (400) and duplicate code (409)
       ---
-      duration_ms: 8.490817
+      duration_ms: 9.663512
       type: 'test'
       ...
     # Subtest: owner edits a cottage; a cottage with bookings cannot be deleted
     ok 4 - owner edits a cottage; a cottage with bookings cannot be deleted
       ---
-      duration_ms: 17.801405
+      duration_ms: 20.318725
       type: 'test'
       ...
     # Subtest: a cottage can belong to a category with a unit number
     ok 5 - a cottage can belong to a category with a unit number
       ---
-      duration_ms: 6.973279
+      duration_ms: 7.486001
       type: 'test'
       ...
     # Subtest: a cottage without a category uses its own name as the category
     ok 6 - a cottage without a category uses its own name as the category
       ---
-      duration_ms: 3.521
+      duration_ms: 3.889398
       type: 'test'
       ...
     # Subtest: missing cottage is a 404, bad id is a 400
     ok 7 - missing cottage is a 404, bad id is a 400
       ---
-      duration_ms: 4.585975
+      duration_ms: 5.232071
       type: 'test'
       ...
     1..7
 ok 3 - cottages
   ---
-  duration_ms: 59.335771
+  duration_ms: 68.540074
   type: 'suite'
   ...
 # Subtest: availability and bookings
     # Subtest: availability lists every cottage with a quote
     ok 1 - availability lists every cottage with a quote
       ---
-      duration_ms: 5.54618
+      duration_ms: 9.537734
       type: 'test'
       ...
     # Subtest: availability tells which numbered unit is booked
     ok 2 - availability tells which numbered unit is booked
       ---
-      duration_ms: 22.227287
+      duration_ms: 17.280194
       type: 'test'
       ...
     # Subtest: a group too big for the room is marked not available
     ok 3 - a group too big for the room is marked not available
       ---
-      duration_ms: 4.642788
+      duration_ms: 4.571593
       type: 'test'
       ...
     # Subtest: logged-out visitors cannot book (401)
     ok 4 - logged-out visitors cannot book (401)
       ---
-      duration_ms: 4.532515
+      duration_ms: 4.119064
       type: 'test'
       ...
     # Subtest: guest books: 201, pending, price computed by the server
     ok 5 - guest books: 201, pending, price computed by the server
       ---
-      duration_ms: 8.666137
+      duration_ms: 8.485809
       type: 'test'
       ...
     # Subtest: double booking is blocked with a 409 and the next free dates
     ok 6 - double booking is blocked with a 409 and the next free dates
       ---
-      duration_ms: 13.449036
+      duration_ms: 14.448722
       type: 'test'
       ...
     # Subtest: back-to-back stays are fine (check-out day = next check-in)
     ok 7 - back-to-back stays are fine (check-out day = next check-in)
       ---
-      duration_ms: 9.356451
+      duration_ms: 11.051626
       type: 'test'
       ...
     # Subtest: a cancelled booking frees the cottage again
     ok 8 - a cancelled booking frees the cottage again
       ---
-      duration_ms: 14.804777
+      duration_ms: 17.954699
       type: 'test'
       ...
     # Subtest: validation: past date, too many guests, impossible date (400)
     ok 9 - validation: past date, too many guests, impossible date (400)
       ---
-      duration_ms: 10.856658
+      duration_ms: 20.019959
       type: 'test'
       ...
     # Subtest: guests see only their own bookings; other guests get 403
     ok 10 - guests see only their own bookings; other guests get 403
       ---
-      duration_ms: 16.942355
+      duration_ms: 22.469361
       type: 'test'
       ...
     # Subtest: missing booking is a 404
     ok 11 - missing booking is a 404
       ---
-      duration_ms: 10.220282
+      duration_ms: 9.443137
       type: 'test'
       ...
     # Subtest: guest edits dates of a pending booking and the price is recomputed
     ok 12 - guest edits dates of a pending booking and the price is recomputed
       ---
-      duration_ms: 9.154969
+      duration_ms: 13.613553
       type: 'test'
       ...
     # Subtest: staff must pick a guest when booking for someone
     ok 13 - staff must pick a guest when booking for someone
       ---
-      duration_ms: 8.571964
+      duration_ms: 13.623923
       type: 'test'
       ...
     1..13
 ok 4 - availability and bookings
   ---
-  duration_ms: 139.689714
+  duration_ms: 167.499265
   type: 'suite'
   ...
 # Subtest: payments, check-in and check-out
     # Subtest: full front desk flow: down payment → check-in → balance → check-out
     ok 1 - full front desk flow: down payment → check-in → balance → check-out
       ---
-      duration_ms: 20.460049
+      duration_ms: 28.598443
       type: 'test'
       ...
     # Subtest: payment validation: overpaying (409), missing GCash reference and bad method (400)
     ok 2 - payment validation: overpaying (409), missing GCash reference and bad method (400)
       ---
-      duration_ms: 12.711284
+      duration_ms: 19.240223
       type: 'test'
       ...
     # Subtest: guests cannot record desk payments or check themselves in (403)
     ok 3 - guests cannot record desk payments or check themselves in (403)
       ---
-      duration_ms: 14.865476
+      duration_ms: 21.802181
       type: 'test'
       ...
     # Subtest: a booking with payments cannot be deleted, one without can
     ok 4 - a booking with payments cannot be deleted, one without can
       ---
-      duration_ms: 21.897438
+      duration_ms: 22.470156
       type: 'test'
       ...
     1..4
 ok 5 - payments, check-in and check-out
   ---
-  duration_ms: 70.292144
+  duration_ms: 92.496414
   type: 'suite'
   ...
 # Subtest: online payment (Xendit, mocked)
-    # Subtest: pay-online answers 503 with a friendly message when Xendit is not switched on
-    ok 1 - pay-online answers 503 with a friendly message when Xendit is not switched on
+    # Subtest: pay-online answers 503 with a friendly message when online payment is switched off
+    ok 1 - pay-online answers 503 with a friendly message when online payment is switched off
       ---
-      duration_ms: 8.965536
+      duration_ms: 11.268252
       type: 'test'
       ...
     # Subtest: webhook with a wrong token is refused (403)
     ok 2 - webhook with a wrong token is refused (403)
       ---
-      duration_ms: 3.65079
+      duration_ms: 4.560327
       type: 'test'
       ...
     # Subtest: checkout uses the database amount; the webhook marks it paid only after Xendit confirms
     ok 3 - checkout uses the database amount; the webhook marks it paid only after Xendit confirms
       ---
-      duration_ms: 13.669101
+      duration_ms: 16.623901
       type: 'test'
       ...
     1..3
 ok 6 - online payment (Xendit, mocked)
   ---
-  duration_ms: 26.446518
+  duration_ms: 32.700136
   type: 'suite'
   ...
 # Subtest: reports, users and external API routes
     # Subtest: reports are for owners only
     ok 1 - reports are for owners only
       ---
-      duration_ms: 10.46204
+      duration_ms: 12.248789
       type: 'test'
       ...
     # Subtest: occupancy counts a booked night
     ok 2 - occupancy counts a booked night
       ---
-      duration_ms: 11.491558
+      duration_ms: 22.462279
       type: 'test'
       ...
     # Subtest: report range validation (400)
     ok 3 - report range validation (400)
       ---
-      duration_ms: 6.945658
+      duration_ms: 7.274209
       type: 'test'
       ...
     # Subtest: income CSV download
     ok 4 - income CSV download
       ---
-      duration_ms: 16.951415
+      duration_ms: 9.328949
       type: 'test'
       ...
     # Subtest: staff can add guest accounts but not staff accounts
     ok 5 - staff can add guest accounts but not staff accounts
       ---
-      duration_ms: 93.553575
+      duration_ms: 76.81677
       type: 'test'
       ...
     # Subtest: owner cannot delete their own account; can delete an unused one
     ok 6 - owner cannot delete their own account; can delete an unused one
       ---
-      duration_ms: 11.272722
+      duration_ms: 12.376969
       type: 'test'
       ...
     # Subtest: weather route returns 503 with a friendly message when Open-Meteo fails
     ok 7 - weather route returns 503 with a friendly message when Open-Meteo fails
       ---
-      duration_ms: 4.517569
+      duration_ms: 4.0995
       type: 'test'
       ...
-    # Subtest: online payment status is public
-    ok 8 - online payment status is public
+    # Subtest: online payment status is public and says simulated when there is no Xendit key
+    ok 8 - online payment status is public and says simulated when there is no Xendit key
       ---
-      duration_ms: 4.308969
+      duration_ms: 4.285218
       type: 'test'
       ...
     1..8
 ok 7 - reports, users and external API routes
   ---
-  duration_ms: 160.101356
+  duration_ms: 149.482468
+  type: 'suite'
+  ...
+# Subtest: payment options: pay now (cashless) or pay on arrival
+    # Subtest: a guest can reserve now and pay on arrival
+    ok 1 - a guest can reserve now and pay on arrival
+      ---
+      duration_ms: 8.987021
+      type: 'test'
+      ...
+    # Subtest: an unknown payment option is a 400
+    ok 2 - an unknown payment option is a 400
+      ---
+      duration_ms: 7.753396
+      type: 'test'
+      ...
+    # Subtest: demo checkout: guest pays the 30% with Maya and the booking is confirmed
+    ok 3 - demo checkout: guest pays the 30% with Maya and the booking is confirmed
+      ---
+      duration_ms: 17.614498
+      type: 'test'
+      ...
+    # Subtest: demo checkout: a failed payment leaves the booking pending
+    ok 4 - demo checkout: a failed payment leaves the booking pending
+      ---
+      duration_ms: 20.178841
+      type: 'test'
+      ...
+    # Subtest: a guest can pay the full balance online before arrival
+    ok 5 - a guest can pay the full balance online before arrival
+      ---
+      duration_ms: 12.856826
+      type: 'test'
+      ...
+    # Subtest: other guests cannot see or pay someone else's checkout
+    ok 6 - other guests cannot see or pay someone else's checkout
+      ---
+      duration_ms: 19.525537
+      type: 'test'
+      ...
+    # Subtest: front desk accepts Maya and card, with a reference number
+    ok 7 - front desk accepts Maya and card, with a reference number
+      ---
+      duration_ms: 12.237695
+      type: 'test'
+      ...
+    1..7
+ok 8 - payment options: pay now (cashless) or pay on arrival
+  ---
+  duration_ms: 99.756417
+  type: 'suite'
+  ...
+# Subtest: front desk list: filters and sorting
+    # Subtest: sort by guest name, both directions
+    ok 1 - sort by guest name, both directions
+      ---
+      duration_ms: 20.623078
+      type: 'test'
+      ...
+    # Subtest: an unknown sort column is ignored, never put into SQL
+    ok 2 - an unknown sort column is ignored, never put into SQL
+      ---
+      duration_ms: 9.148959
+      type: 'test'
+      ...
+    # Subtest: arrivals filter: only bookings that check in on that date
+    ok 3 - arrivals filter: only bookings that check in on that date
+      ---
+      duration_ms: 15.528298
+      type: 'test'
+      ...
+    # Subtest: departing filter: day-use guests leave the same day
+    ok 4 - departing filter: day-use guests leave the same day
+      ---
+      duration_ms: 26.41089
+      type: 'test'
+      ...
+    1..4
+ok 9 - front desk list: filters and sorting
+  ---
+  duration_ms: 72.048497
   type: 'suite'
   ...
 # Subtest: Booking model
     # Subtest: computes length, down payment and balance
     ok 1 - computes length, down payment and balance
       ---
-      duration_ms: 1.037368
+      duration_ms: 0.798627
       type: 'test'
       ...
     # Subtest: down payment rounds up to the next peso
     ok 2 - down payment rounds up to the next peso
       ---
-      duration_ms: 0.244238
+      duration_ms: 0.088348
       type: 'test'
       ...
     # Subtest: a partial payment keeps the booking pending
     ok 3 - a partial payment keeps the booking pending
       ---
-      duration_ms: 0.168332
+      duration_ms: 0.132762
       type: 'test'
       ...
     # Subtest: boundary: paying exactly 30% confirms the booking
     ok 4 - boundary: paying exactly 30% confirms the booking
       ---
-      duration_ms: 0.253905
+      duration_ms: 0.150439
       type: 'test'
       ...
     # Subtest: paying more than the balance is refused
     ok 5 - paying more than the balance is refused
       ---
-      duration_ms: 0.413805
+      duration_ms: 0.290962
       type: 'test'
       ...
     # Subtest: no payments on a cancelled booking
     ok 6 - no payments on a cancelled booking
       ---
-      duration_ms: 0.138481
+      duration_ms: 0.093069
       type: 'test'
       ...
     # Subtest: check-in needs the down payment first
     ok 7 - check-in needs the down payment first
       ---
-      duration_ms: 0.225165
+      duration_ms: 0.091452
       type: 'test'
       ...
     # Subtest: check-in is refused before the check-in date
     ok 8 - check-in is refused before the check-in date
       ---
-      duration_ms: 0.187795
+      duration_ms: 0.118546
       type: 'test'
       ...
     # Subtest: check-in on the day works
     ok 9 - check-in on the day works
       ---
-      duration_ms: 0.165766
+      duration_ms: 0.186986
       type: 'test'
       ...
     # Subtest: check-out is refused while a balance remains
     ok 10 - check-out is refused while a balance remains
       ---
-      duration_ms: 0.400184
+      duration_ms: 0.258541
       type: 'test'
       ...
     # Subtest: check-out works when fully paid
     ok 11 - check-out works when fully paid
       ---
-      duration_ms: 0.152342
+      duration_ms: 0.067537
       type: 'test'
       ...
     # Subtest: cannot cancel a guest who is already checked in
     ok 12 - cannot cancel a guest who is already checked in
       ---
-      duration_ms: 0.139191
+      duration_ms: 0.080813
       type: 'test'
       ...
     # Subtest: status is private and cannot be overwritten from outside
     ok 13 - status is private and cannot be overwritten from outside
       ---
-      duration_ms: 0.110947
+      duration_ms: 0.06958
       type: 'test'
       ...
     1..13
-ok 8 - Booking model
+ok 10 - Booking model
   ---
-  duration_ms: 4.888145
+  duration_ms: 3.369498
   type: 'suite'
   ...
 # Subtest: custom errors
     # Subtest: ValidationError has status 400 and extends AppError
     ok 1 - ValidationError has status 400 and extends AppError
       ---
-      duration_ms: 0.328398
+      duration_ms: 0.210857
       type: 'test'
       ...
     # Subtest: AuthError has status 401 and extends AppError
     ok 2 - AuthError has status 401 and extends AppError
       ---
-      duration_ms: 1.268511
+      duration_ms: 1.044638
       type: 'test'
       ...
     # Subtest: ForbiddenError has status 403 and extends AppError
     ok 3 - ForbiddenError has status 403 and extends AppError
       ---
-      duration_ms: 0.247471
+      duration_ms: 0.180196
       type: 'test'
       ...
     # Subtest: NotFoundError has status 404 and extends AppError
     ok 4 - NotFoundError has status 404 and extends AppError
       ---
-      duration_ms: 0.116825
+      duration_ms: 0.067344
       type: 'test'
       ...
     # Subtest: BookingConflictError has status 409 and extends AppError
     ok 5 - BookingConflictError has status 409 and extends AppError
       ---
-      duration_ms: 0.068716
+      duration_ms: 0.045448
       type: 'test'
       ...
     # Subtest: ConflictError has status 409 and extends AppError
     ok 6 - ConflictError has status 409 and extends AppError
       ---
-      duration_ms: 0.045667
+      duration_ms: 0.033981
       type: 'test'
       ...
     # Subtest: ExternalServiceError is a 503 with the service name
     ok 7 - ExternalServiceError is a 503 with the service name
       ---
-      duration_ms: 0.226457
+      duration_ms: 0.129529
       type: 'test'
       ...
     # Subtest: details are included only when given
     ok 8 - details are included only when given
       ---
-      duration_ms: 0.646505
+      duration_ms: 0.531251
       type: 'test'
       ...
     1..8
-ok 9 - custom errors
+ok 11 - custom errors
   ---
-  duration_ms: 3.185813
+  duration_ms: 2.399532
   type: 'suite'
   ...
 # Subtest: date helpers
     # Subtest: accepts real calendar dates
     ok 1 - accepts real calendar dates
       ---
-      duration_ms: 0.778992
+      duration_ms: 0.926203
       type: 'test'
       ...
     # Subtest: rejects impossible dates and wrong formats
     ok 2 - rejects impossible dates and wrong formats
       ---
-      duration_ms: 0.16171
+      duration_ms: 0.188669
       type: 'test'
       ...
     # Subtest: boundary: Feb 29 only exists in leap years
     ok 3 - boundary: Feb 29 only exists in leap years
       ---
-      duration_ms: 0.988367
+      duration_ms: 1.17273
       type: 'test'
       ...
     # Subtest: addDays crosses month and year ends
     ok 4 - addDays crosses month and year ends
       ---
-      duration_ms: 0.111105
+      duration_ms: 0.118793
       type: 'test'
       ...
     # Subtest: diffDays and eachDate treat the end as exclusive
     ok 5 - diffDays and eachDate treat the end as exclusive
       ---
-      duration_ms: 0.540506
+      duration_ms: 0.644021
       type: 'test'
       ...
     # Subtest: dayOfWeek: Dec 11 2026 is a Friday
     ok 6 - dayOfWeek: Dec 11 2026 is a Friday
       ---
-      duration_ms: 0.086557
+      duration_ms: 0.156952
       type: 'test'
       ...
     # Subtest: todayInManila uses Manila time, not the server clock
     ok 7 - todayInManila uses Manila time, not the server clock
       ---
-      duration_ms: 10.39803
+      duration_ms: 11.747094
       type: 'test'
       ...
     # Subtest: ranges that only touch do not overlap (checkout day = next check-in)
     ok 8 - ranges that only touch do not overlap (checkout day = next check-in)
       ---
-      duration_ms: 0.165128
+      duration_ms: 0.1899
       type: 'test'
       ...
     1..8
-ok 10 - date helpers
+ok 12 - date helpers
   ---
-  duration_ms: 14.287354
+  duration_ms: 16.145569
   type: 'suite'
   ...
-# Subtest: emitting a booking event writes a line to the audit log
-ok 11 - emitting a booking event writes a line to the audit log
+# (node:1113) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: an old database gets the new columns and payment methods, keeping its rows
+ok 13 - an old database gets the new columns and payment methods, keeping its rows
   ---
-  duration_ms: 4.344226
+  duration_ms: 14.13167
+  type: 'test'
+  ...
+# Subtest: emitting a booking event writes a line to the audit log
+ok 14 - emitting a booking event writes a line to the audit log
+  ---
+  duration_ms: 4.808072
   type: 'test'
   ...
 # Subtest: HolidayService (Nager.Date)
     # Subtest: resolved Promise: returns holidays from the API
     ok 1 - resolved Promise: returns holidays from the API
       ---
-      duration_ms: 1.306758
+      duration_ms: 1.529093
       type: 'test'
       ...
     # Subtest: caches the year so the API is called once
     ok 2 - caches the year so the API is called once
       ---
-      duration_ms: 0.230912
+      duration_ms: 0.188881
       type: 'test'
       ...
     # Subtest: two requests at the same time share one API call
     ok 3 - two requests at the same time share one API call
       ---
-      duration_ms: 0.125038
+      duration_ms: 0.135829
       type: 'test'
       ...
     # Subtest: falls back to the built-in list when the API is down
     ok 4 - falls back to the built-in list when the API is down
       ---
-      duration_ms: 0.339841
+      duration_ms: 0.412291
       type: 'test'
       ...
     # Subtest: rejected Promise: a non-200 reply raises ExternalServiceError
     ok 5 - rejected Promise: a non-200 reply raises ExternalServiceError
       ---
-      duration_ms: 0.28313
+      duration_ms: 0.346188
       type: 'test'
       ...
     # Subtest: getHolidaySet covers every year in a range that crosses New Year
     ok 6 - getHolidaySet covers every year in a range that crosses New Year
       ---
-      duration_ms: 0.214365
+      duration_ms: 0.243498
       type: 'test'
       ...
     1..6
-ok 12 - HolidayService (Nager.Date)
+ok 15 - HolidayService (Nager.Date)
   ---
-  duration_ms: 3.144084
+  duration_ms: 3.625474
   type: 'suite'
   ...
 # Subtest: WeatherService (Open-Meteo)
     # Subtest: maps weather codes to plain words
     ok 1 - maps weather codes to plain words
       ---
-      duration_ms: 0.428474
+      duration_ms: 0.445213
       type: 'test'
       ...
     # Subtest: getForDate returns null outside the forecast window
     ok 2 - getForDate returns null outside the forecast window
       ---
-      duration_ms: 0.526959
+      duration_ms: 0.716854
       type: 'test'
       ...
     # Subtest: rejects a badly formatted date
     ok 3 - rejects a badly formatted date
       ---
-      duration_ms: 0.225007
+      duration_ms: 0.299947
       type: 'test'
       ...
     # Subtest: a timeout becomes a friendly ExternalServiceError
     ok 4 - a timeout becomes a friendly ExternalServiceError
       ---
-      duration_ms: 0.279215
+      duration_ms: 0.427146
       type: 'test'
       ...
     # Subtest: an unexpected reply shape is an error, not a crash
     ok 5 - an unexpected reply shape is an error, not a crash
       ---
-      duration_ms: 0.105127
+      duration_ms: 0.15555
       type: 'test'
       ...
     1..5
-ok 13 - WeatherService (Open-Meteo)
+ok 16 - WeatherService (Open-Meteo)
   ---
-  duration_ms: 1.784914
+  duration_ms: 2.249393
   type: 'suite'
   ...
 # Subtest: XenditService (test mode only)
     # Subtest: is inactive without a key
     ok 1 - is inactive without a key
       ---
-      duration_ms: 0.287775
+      duration_ms: 0.237815
       type: 'test'
       ...
     # Subtest: refuses live keys
     ok 2 - refuses live keys
       ---
-      duration_ms: 0.080937
+      duration_ms: 0.100015
       type: 'test'
       ...
     # Subtest: creates an invoice with basic auth and the amount we give it
     ok 3 - creates an invoice with basic auth and the amount we give it
       ---
-      duration_ms: 0.344677
+      duration_ms: 0.468132
       type: 'test'
       ...
     # Subtest: an error reply from Xendit becomes ExternalServiceError
     ok 4 - an error reply from Xendit becomes ExternalServiceError
       ---
-      duration_ms: 0.210068
+      duration_ms: 0.192446
       type: 'test'
       ...
     # Subtest: webhook token must match exactly
     ok 5 - webhook token must match exactly
       ---
-      duration_ms: 0.132444
+      duration_ms: 0.13051
       type: 'test'
       ...
     1..5
-ok 14 - XenditService (test mode only)
+ok 17 - XenditService (test mode only)
   ---
-  duration_ms: 1.148364
+  duration_ms: 1.228479
   type: 'suite'
   ...
-# (node:649) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (node:1138) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: test/helpers.js
-ok 6 - test/helpers.js
+ok 7 - test/helpers.js
   ---
-  duration_ms: 138.159257
+  duration_ms: 108.736273
   type: 'test'
   ...
 # Subtest: rate rules (classes, inheritance, polymorphism)
     # Subtest: RateRule is a base class and cannot be used directly
     ok 1 - RateRule is a base class and cannot be used directly
       ---
-      duration_ms: 0.648458
+      duration_ms: 0.623868
       type: 'test'
       ...
     # Subtest: a subclass that forgets appliesTo() fails loudly
     ok 2 - a subclass that forgets appliesTo() fails loudly
       ---
-      duration_ms: 0.137577
+      duration_ms: 0.159252
       type: 'test'
       ...
     # Subtest: WeekendRule: Friday and Saturday nights for overnight stays
     ok 3 - WeekendRule: Friday and Saturday nights for overnight stays
       ---
-      duration_ms: 0.16436
+      duration_ms: 0.181209
       type: 'test'
       ...
     # Subtest: WeekendRule: Saturday and Sunday for day use
     ok 4 - WeekendRule: Saturday and Sunday for day use
       ---
-      duration_ms: 0.082386
+      duration_ms: 0.06975
       type: 'test'
       ...
     # Subtest: HolidayRule uses the holiday set
     ok 5 - HolidayRule uses the holiday set
       ---
-      duration_ms: 0.101816
+      duration_ms: 0.0835
       type: 'test'
       ...
     # Subtest: inherited apply() and label() work the same for every rule
     ok 6 - inherited apply() and label() work the same for every rule
       ---
-      duration_ms: 0.522798
+      duration_ms: 0.551195
       type: 'test'
       ...
     1..6
-ok 16 - rate rules (classes, inheritance, polymorphism)
+ok 19 - rate rules (classes, inheritance, polymorphism)
   ---
-  duration_ms: 2.349842
+  duration_ms: 2.483555
   type: 'suite'
   ...
 # Subtest: quoteStay
     # Subtest: positive: weekday nights cost the regular rate
     ok 1 - positive: weekday nights cost the regular rate
       ---
-      duration_ms: 0.690038
+      duration_ms: 0.782558
       type: 'test'
       ...
     # Subtest: a Friday night gets the weekend rate
     ok 2 - a Friday night gets the weekend rate
       ---
-      duration_ms: 0.20231
+      duration_ms: 0.220517
       type: 'test'
       ...
     # Subtest: holiday beats weekend when both apply (highest surcharge wins)
     ok 3 - holiday beats weekend when both apply (highest surcharge wins)
       ---
-      duration_ms: 0.236518
+      duration_ms: 0.15409
       type: 'test'
       ...
     # Subtest: day use uses the day rate for one date
     ok 4 - day use uses the day rate for one date
       ---
-      duration_ms: 0.208757
+      duration_ms: 0.207506
       type: 'test'
       ...
     # Subtest: negative: check-out before check-in is rejected
     ok 5 - negative: check-out before check-in is rejected
       ---
-      duration_ms: 0.122055
+      duration_ms: 0.139007
       type: 'test'
       ...
     # Subtest: negative: day use longer than one day is rejected
     ok 6 - negative: day use longer than one day is rejected
       ---
-      duration_ms: 0.072218
+      duration_ms: 0.07349
       type: 'test'
       ...
     # Subtest: boundary: exactly the maximum nights is allowed, one more is not
     ok 7 - boundary: exactly the maximum nights is allowed, one more is not
       ---
-      duration_ms: 0.147507
+      duration_ms: 0.159361
       type: 'test'
       ...
     1..7
-ok 17 - quoteStay
+ok 20 - quoteStay
   ---
-  duration_ms: 1.900287
+  duration_ms: 1.986107
   type: 'suite'
   ...
-# (node:663) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (node:1152) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: seed script (sample data)
     # Subtest: has at least 20 users for every role
     ok 1 - has at least 20 users for every role
       ---
-      duration_ms: 0.713079
+      duration_ms: 0.890576
       type: 'test'
       ...
     # Subtest: has at least 20 records in every main table
     ok 2 - has at least 20 records in every main table
       ---
-      duration_ms: 0.106525
+      duration_ms: 0.10658
       type: 'test'
       ...
     # Subtest: groups cottages into categories with numbered units
     ok 3 - groups cottages into categories with numbered units
       ---
-      duration_ms: 0.687827
+      duration_ms: 0.662961
       type: 'test'
       ...
     # Subtest: never creates double bookings
     ok 4 - never creates double bookings
       ---
-      duration_ms: 0.510008
+      duration_ms: 0.4062
       type: 'test'
       ...
     # Subtest: amount paid always matches the paid payment records
     ok 5 - amount paid always matches the paid payment records
       ---
-      duration_ms: 13.229227
+      duration_ms: 8.487716
       type: 'test'
       ...
     # Subtest: passwords are stored hashed
     ok 6 - passwords are stored hashed
       ---
-      duration_ms: 0.247454
+      duration_ms: 0.205638
       type: 'test'
       ...
     1..6
-ok 18 - seed script (sample data)
+ok 21 - seed script (sample data)
   ---
-  duration_ms: 351.022774
+  duration_ms: 304.25465
   type: 'suite'
   ...
 # Subtest: suggestNextAvailable (recursion)
     # Subtest: base case: a free cottage returns the same dates
     ok 1 - base case: a free cottage returns the same dates
       ---
-      duration_ms: 1.073519
+      duration_ms: 1.073965
       type: 'test'
       ...
     # Subtest: skips forward past existing bookings
     ok 2 - skips forward past existing bookings
       ---
-      duration_ms: 0.878603
+      duration_ms: 1.013708
       type: 'test'
       ...
     # Subtest: cancelled bookings do not block
     ok 3 - cancelled bookings do not block
       ---
-      duration_ms: 0.557778
+      duration_ms: 0.729393
       type: 'test'
       ...
     # Subtest: base case: gives up (null) after 30 days
     ok 4 - base case: gives up (null) after 30 days
       ---
-      duration_ms: 1.185578
+      duration_ms: 1.252783
       type: 'test'
       ...
     1..4
-ok 19 - suggestNextAvailable (recursion)
+ok 22 - suggestNextAvailable (recursion)
   ---
-  duration_ms: 4.050115
+  duration_ms: 4.400939
   type: 'suite'
   ...
-1..19
-# tests 114
-# suites 17
-# pass 114
+1..22
+# tests 126
+# suites 19
+# pass 126
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 1805.487694
+# duration_ms 2071.096757

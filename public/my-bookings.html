@@ -13,14 +13,19 @@
   <main class="mx-auto max-w-5xl px-4 py-8">
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div>
+        <p id="hello" class="text-sm font-semibold uppercase tracking-wide text-sea-600"></p>
         <h1 class="text-3xl font-semibold">My bookings</h1>
-        <p class="text-sm text-slate-600">Pay the 30% down payment to confirm. The balance is paid at the front desk on check-in day.</p>
       </div>
-      <a href="/" class="btn-coral">Book another cottage</a>
+      <a href="/" class="btn-coral">Book another stay</a>
     </div>
     <div id="banner" class="mt-4 hidden rounded-xl p-4 text-sm" role="status"></div>
-    <div id="pay-status" class="mt-4"></div>
-    <div id="list" class="mt-6 space-y-4" aria-live="polite"></div>
+    <div id="summary" class="mt-5 grid grid-cols-3 gap-3"></div>
+    <div class="mt-6 flex gap-1 rounded-xl bg-white p-1 shadow-sm sm:w-fit" role="tablist" aria-label="Bookings">
+      <button class="tab flex-1 whitespace-nowrap" role="tab" data-tab="upcoming" aria-selected="true">Upcoming</button>
+      <button class="tab flex-1 whitespace-nowrap" role="tab" data-tab="past" aria-selected="false">Past</button>
+      <button class="tab flex-1 whitespace-nowrap" role="tab" data-tab="cancelled" aria-selected="false">Cancelled</button>
+    </div>
+    <div id="list" class="mt-4 space-y-4" aria-live="polite"></div>
   </main>
 
   <dialog id="edit-dialog" class="m-auto w-[min(30rem,calc(100%-2rem))] rounded-2xl p-0 shadow-xl">
