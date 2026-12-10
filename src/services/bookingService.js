@@ -109,6 +109,13 @@ function getCottageOrFail(cottageId) {
   return cottage;
 }
 
+/** Rooms are for sleeping: they are booked overnight only. Nipa huts allow day tours too. */
+function checkStayTypeFor(cottage, stayType) {
+  if (cottage.type === 'room' && stayType === 'day') {
+    throw new ValidationError('Rooms are for overnight stays only (2 PM to 12 noon the next day). Choose Overnight, or a nipa hut for a day tour.', { field: 'stayType' });
+  }
+}
+
 function checkDateWindow(checkIn, today = todayInManila()) {
   if (checkIn < today) throw new ValidationError('Check-in date cannot be in the past');
   if (diffDays(today, checkIn) > BOOK_AHEAD_DAYS) {
@@ -119,6 +126,7 @@ function checkDateWindow(checkIn, today = todayInManila()) {
 /** Price quote for one cottage (uses the holiday API). */
 async function getQuote({ cottageId, checkIn, checkOut, stayType, guests }) {
   const cottage = getCottageOrFail(cottageId);
+  checkStayTypeFor(cottage, stayType);
   checkStayDates(checkIn, checkOut, stayType);
   const holidays = await holidayService.getHolidaySet(checkIn, checkOut);
   return quoteStay({ cottage, checkIn, checkOut, stayType, guests, holidays });
@@ -132,6 +140,7 @@ async function searchAvailability({ checkIn, checkOut, stayType, guests = 1 }) {
   const cottages = getDb().prepare('SELECT * FROM cottages WHERE is_active = 1 ORDER BY type, capacity, category, unit_no').all();
   return cottages.map((cottage) => {
     const fitsGroup = cottage.capacity >= guests;
+    const fitsStay = !(cottage.type === 'room' && stayType === 'day');
     const free = isAvailable(cottage.id, checkIn, checkOut);
     return {
       id: cottage.id,
@@ -144,8 +153,8 @@ async function searchAvailability({ checkIn, checkOut, stayType, guests = 1 }) {
       description: cottage.description,
       dayRate: cottage.day_rate,
       overnightRate: cottage.overnight_rate,
-      available: free && fitsGroup,
-      reason: !fitsGroup ? `Fits up to ${cottage.capacity} guests` : !free ? 'Already booked for these dates' : null,
+      available: free && fitsGroup && fitsStay,
+      reason: !fitsStay ? 'Rooms are for overnight stays only' : !fitsGroup ? `Fits up to ${cottage.capacity} guests` : !free ? 'Already booked for these dates' : null,
       quote: quoteStay({ cottage, checkIn, checkOut, stayType, guests, holidays }),
     };
   });
@@ -190,6 +199,7 @@ async function createBooking(actor, body) {
   if (input.guests > cottage.capacity) {
     throw new ValidationError(`${cottage.name} fits up to ${cottage.capacity} guests`, { field: 'guests' });
   }
+  checkStayTypeFor(cottage, input.stayType);
   checkStayDates(input.checkIn, input.checkOut, input.stayType);
   checkDateWindow(input.checkIn);
 
@@ -363,6 +373,7 @@ async function updateBooking(actor, id, body) {
   if (input.guests > cottage.capacity) {
     throw new ValidationError(`${cottage.name} fits up to ${cottage.capacity} guests`, { field: 'guests' });
   }
+  checkStayTypeFor(cottage, input.stayType);
   checkStayDates(input.checkIn, input.checkOut, input.stayType);
   if (input.checkIn !== row.check_in) checkDateWindow(input.checkIn);
 
