@@ -4,7 +4,7 @@ Online cottage and room reservations for Lingayen beach resorts: live availabili
 
 **Live URL:** https://kubostay.onrender.com · **Architecture page:** `/architecture` · **ELEC3 Case Study CS-22 · Group 7**
 
-![Node](https://img.shields.io/badge/node-22%2B-2f928e) ![Express](https://img.shields.io/badge/express-5-1f5e5d) ![Tests](https://img.shields.io/badge/tests-114%20passing-1a7f4e)
+![Node](https://img.shields.io/badge/node-22%2B-2f928e) ![Express](https://img.shields.io/badge/express-5-1f5e5d) ![Tests](https://img.shields.io/badge/tests-126%20passing-1a7f4e)
 
 ---
 
@@ -32,17 +32,19 @@ Online cottage and room reservations for Lingayen beach resorts: live availabili
 | | |
 |---|---|
 | **Availability search**: day use or overnight, dates, guests; weather and PH holiday notes | ![Booking page](docs/screenshots/kubostay-results-desktop.jpg) |
-| **My bookings**: status, total, paid, balance, payments, change dates, cancel, pay online | ![My bookings](docs/screenshots/my-bookings.jpg) |
-| **Front desk**: today's arrivals, in-house, pending down payments | ![Front desk](docs/screenshots/front-desk.jpg) |
-| **Booking detail**: record payment, check in/out, edit, cancel, delete | ![Booking detail](docs/screenshots/booking-detail.jpg) |
+| **My bookings**: tabs (upcoming, past, cancelled), progress tracker (Reserved → Paid 30% → Checked in → Done), payment bar, pay online with GCash, Maya or card, change dates, cancel | ![My bookings](docs/screenshots/my-bookings.jpg) |
+| **Front desk**: one-click filter tiles (arriving today, in-house, leaving today, with balance, upcoming, all), a sortable table that scrolls inside the page with actions on every row (Collect, Check in, Check out), a unit board of all 29 units, and walk-in bookings | ![Front desk](docs/screenshots/front-desk.jpg) |
+| **Booking detail**: collect payment (cash, GCash, Maya, card, bank) and **Collect & check in** in one click, check out, edit, cancel, delete | ![Booking detail](docs/screenshots/booking-detail.jpg) |
 | **Reports**: occupancy per day, income per day and method, top cottages, CSV export | ![Reports](docs/screenshots/reports.jpg) |
 
 Business rules:
-- **Cottage types with numbered units.** Like a real beach resort, each type has several identical units: 7 types and 38 units in all (for example **Kubo Pamilya**, 8 guests, No. 1 to No. 10). The booking page shows one card per type with how many are free, and the guest taps a free unit number to book it.
+- **Cottage types with numbered units.** Like a real beach resort, each type has several identical units: 6 types and 29 units in all (for example **Kubo Pamilya**, 8 guests, No. 1 to No. 7). The booking page shows one card per type with how many are free, and the guest taps a free unit number to book it.
 - **No double booking.** Stays are half-open ranges `[check-in, check-out)`, so a check-out day can be the next guest's check-in day. Cancelled bookings free the cottage.
 - **Next free dates.** When a cottage is taken, the API suggests the next free dates (recursive search, up to 30 days ahead).
 - **Rates.** Weekend +20% (Fri/Sat nights, or Sat/Sun day use). PH public holiday +30%. The highest surcharge wins per date.
-- **Down payment.** 30% (rounded up) confirms a booking. Check-in needs a confirmed booking on or after the check-in date. Check-out needs the balance at ₱0.
+- **Two ways to pay.** When booking, the guest chooses **Pay 30% now, cashless** (GCash, Maya or card) or **Reserve now, pay on arrival** at the front desk (cash, GCash, Maya, card or bank transfer; arrive by 2 PM). Guests can also pay the full balance online before arriving.
+- **Down payment.** 30% (rounded up) confirms a booking. Check-in needs a confirmed booking on or after the check-in date, so for pay-on-arrival guests the front desk uses **Collect & check in**. Check-out needs the balance at ₱0.
+- **Demo login.** The login page has one-click buttons for the owner, front desk and guest sample accounts.
 - **Money trail.** Bookings with payments cannot be deleted (cancel instead). Cottages with bookings cannot be deleted (set inactive).
 
 ## 4. Tech stack
@@ -158,19 +160,21 @@ All responses are JSON. Errors always look like `{ "error": "message" }` (plus `
 | DELETE | `/api/cottages/:id` | Delete unused cottage | – | `204` / `409` if it has bookings | owner |
 | GET | `/api/availability` | Cottages with availability + quote | query `stayType, checkIn, checkOut?, guests` | `{"cottages":[{"available":true,"quote":{"total":3600,"downPayment":1080}}]}` | public |
 | GET | `/api/quote` | Price for one cottage | query `cottageId, stayType, checkIn, checkOut?` | `{"quote":{"lines":[...],"total":3600}}` | public |
-| GET | `/api/bookings` | List (guests: own only). `?status=a,b&date=&q=&page=&limit=` | – | `{"total":416,"page":1,"bookings":[...]}` | logged in |
+| GET | `/api/bookings` | List (guests: own only). Filters `?status=a,b&date=&checkIn=&departing=&unpaid=1&q=`, sorting `?sort=checkIn\|guest\|cottage\|status\|balance&dir=asc\|desc`, `?page=&limit=` | – | `{"total":416,"page":1,"bookings":[...]}` | logged in |
 | GET | `/api/bookings/:id` | One booking | – | `{"booking":{...}}` / `403` / `404` | owner of booking, staff, owner |
-| POST | `/api/bookings` | Create booking | `{cottageId,stayType,checkIn,checkOut?,guests,notes?,guestId (staff)}` | `201 {"booking":{"status":"pending"},"quote":{...}}` / `409 {"error":"...","details":{"suggestion":{...}}}` | logged in |
+| POST | `/api/bookings` | Create booking | `{cottageId,stayType,checkIn,checkOut?,guests,notes?,paymentPlan:"pay_now"\|"on_arrival",guestId (staff)}` | `201 {"booking":{"status":"pending"},"quote":{...}}` / `409 {"error":"...","details":{"suggestion":{...}}}` | logged in |
 | PUT | `/api/bookings/:id` | Change dates/cottage/guests/notes (re-priced) | same fields | `{"booking":{...}}` | guest (pending), staff, owner |
 | DELETE | `/api/bookings/:id` | Delete booking with no payments | – | `204` / `409` | staff, owner |
 | POST | `/api/bookings/:id/cancel` | Cancel | – | `{"booking":{"status":"cancelled"}}` | guest (pending), staff, owner |
 | POST | `/api/bookings/:id/check-in` | Check in | – | `{"booking":{"status":"checked_in"}}` / `409` | staff, owner |
 | POST | `/api/bookings/:id/check-out` | Check out (balance must be 0) | – | `{"booking":{"status":"checked_out"}}` / `409` | staff, owner |
 | GET | `/api/bookings/:id/payments` | Payments of a booking | – | `{"payments":[...]}` | owner of booking, staff, owner |
-| POST | `/api/bookings/:id/payments` | Record desk payment | `{amount,method:"cash"|"gcash"|"bank",reference?}` | `201 {"payment":{"reference":"OR-000575"},"booking":{...}}` | staff, owner |
-| POST | `/api/bookings/:id/pay-online` | Start Xendit checkout (test) | – | `201 {"checkoutUrl":"https://checkout-staging.xendit.co/..."}` / `503` if off | guest |
+| POST | `/api/bookings/:id/payments` | Record desk payment | `{amount,method:"cash"\|"gcash"\|"maya"\|"card"\|"bank",reference? (required except cash)}` | `201 {"payment":{"reference":"OR-000575"},"booking":{...}}` | staff, owner |
+| POST | `/api/bookings/:id/pay-online` | Start a cashless payment (30% or full balance) | `{method:"gcash"\|"maya"\|"card",full?}` | `201 {"paymentId":51,"amount":648,"mode":"simulated","checkoutUrl":".../checkout.html?payment=51"}` / `503` if off | guest |
 | GET | `/api/payments` | Payments list (`?status&method&from&to`) | – | `{"payments":[...]}` | staff, owner |
-| GET | `/api/payments/online/status` | Is online payment on? | – | `{"enabled":false,"mode":"inactive"}` | public |
+| GET | `/api/payments/online/status` | Which online payment is on | – | `{"enabled":true,"mode":"simulated","methods":["gcash","maya","card"]}` | public |
+| GET | `/api/payments/online/:id` | Checkout details | – | `{"payment":{...},"booking":{...},"mode":"simulated"}` | guest who owns it, staff |
+| POST | `/api/payments/online/:id/simulate` | Demo checkout result (only without a Xendit key) | `{outcome:"paid"\|"failed",method?}` | `{"payment":{"status":"paid","reference":"SIM-..."},"booking":{"status":"confirmed"}}` / `409` | guest who owns it |
 | POST | `/api/payments/online/:id/verify` | Re-check invoice with Xendit | – | `{"payment":{"status":"paid"}}` | logged in |
 | POST | `/api/payments/xendit/webhook` | Xendit callback (token checked) | Xendit invoice JSON | `{"received":true,"status":"paid"}` / `403` | Xendit |
 | GET | `/api/reports/occupancy` | Occupancy per day (`?from&to`) | – | `{"averageRate":31.7,"days":[...]}` | owner |
@@ -192,11 +196,12 @@ Status codes used: 200, 201, 204, 400, 401, 403, 404, 409, 500, 503.
 |---|---|---|---|
 | Nager.Date | https://date.nager.at | PH public holidays → holiday rate (+30%) and holiday notes | No |
 | Open-Meteo | https://open-meteo.com | 16-day Lingayen forecast on the booking page | No |
-| Xendit (test mode) | https://developers.xendit.co | Hosted checkout for the down payment | Yes, `xnd_development_...` test key only |
+| Xendit (test mode) | https://developers.xendit.co | Hosted checkout for cashless payments (GCash, Maya, card) | Yes, `xnd_development_...` test key only |
 
 All three are called **from the server only**, with a timeout (5 s, Xendit 10 s). A failure never crashes the system:
 - **Holidays.** Cached 12 hours. If the API fails, a built-in list of 2026–2027 regular holidays is used. *Nager.Date has announced that v3 ends on 31 January 2027; switch to its newer version after that.*
 - **Weather.** Cached 30 minutes. If the API fails, the page shows "Weather unavailable… You can still book" and the route returns `503 {"error": ...}`.
+- **Online payment has three modes.** With a Xendit **test** key: Xendit's hosted checkout (test mode). Without a key: a **demo checkout** on our own site, clearly labelled *simulated, no real money*, so the flow can be shown in class; it asks for no card or wallet details. With `ONLINE_PAYMENTS=off`: online payment is hidden and guests pay on arrival.
 - **Xendit.** Stays *Inactive* until a test key is set; live keys are refused. The amount always comes from the database. A payment is marked paid only after the server asks Xendit for the invoice status. A webhook alone is not trusted, and the browser redirect is not trusted.
 
 **Turning on Xendit test mode:** create a free Xendit account → switch the dashboard to **Test mode** → Settings → API keys → generate a secret key with *Money-in write* permission → set `XENDIT_SECRET_KEY`. For the webhook: Settings → Webhooks → Invoices paid → `https://YOUR-SERVICE.onrender.com/api/payments/xendit/webhook`, then copy the verification token to `XENDIT_WEBHOOK_TOKEN`. Also set `PUBLIC_URL`. No real money moves in test mode.
@@ -241,6 +246,7 @@ The first start loads the sample data automatically when the database is empty.
 | `PUBLIC_URL` | for Xendit | `https://kubostay.onrender.com` | Return links after checkout |
 | `XENDIT_SECRET_KEY` | no | `xnd_development_...` | Turns on online test payments |
 | `XENDIT_WEBHOOK_TOKEN` | with Xendit | from Xendit dashboard | Verifies webhook calls |
+| `ONLINE_PAYMENTS` | no | `off` | Hides online payment when there is no Xendit key (the demo checkout is on by default) |
 
 ## 11. Database and sample data
 
@@ -302,21 +308,20 @@ Seed command: `npm run seed` (also runs automatically when the database is empty
 | Owners | 21 |
 | Front desk staff | 22 |
 | Guests | 46 |
-| Nipa huts and rooms | 38 units in 7 types (e.g. Kubo Pamilya No. 1–10) |
-| Bookings | 700+ (45 days back to 30 days ahead) |
-| Payments | 900+ |
+| Nipa huts and rooms | 29 units in 6 types (e.g. Kubo Pamilya No. 1–7) |
+| Bookings | 500+ (45 days back to 30 days ahead) |
+| Payments | 700+ (cash, GCash, Maya, card, bank; online and at the desk) |
 
 **Cottage types**
 
 | Type | Kind | Guests | Units | Day / overnight rate |
 |---|---|---|---|---|
-| Kubo Pares | nipa hut | 4 | 6 | ₱500 / ₱1,200 |
-| Kubo Pamilya | nipa hut | 8 | 10 | ₱800 / ₱1,800 |
-| Kubo Barkada | nipa hut | 12 | 6 | ₱1,200 / ₱2,500 |
+| Kubo Pares | nipa hut | 4 | 5 | ₱500 / ₱1,200 |
+| Kubo Pamilya | nipa hut | 8 | 7 | ₱800 / ₱1,800 |
+| Kubo Barkada | nipa hut | 12 | 5 | ₱1,200 / ₱2,500 |
 | Kubo Reunion | nipa hut | 20 | 3 | ₱2,000 / ₱3,800 |
-| Silid Aircon | room | 2 | 6 | ₱1,200 / ₱2,500 |
+| Silid Aircon | room | 2 | 5 | ₱1,200 / ₱2,500 |
 | Silid Pamilya | room | 4 | 4 | ₱1,800 / ₱3,500 |
-| Silid Barkada | room | 8 | 3 | ₱2,600 / ₱4,800 |
 
 Pictures: each type uses `public/img/cottages/<type-name>.jpg` (for example `kubo-pamilya.jpg`) when that photo exists, and the drawn `<type-name>.svg` otherwise.
 
@@ -335,7 +340,7 @@ Pictures: each type uses `public/img/cottages/<type-name>.jpg` (for example `kub
 npm test
 ```
 
-114 tests in 7 files with the Node.js built-in test runner (`node:test` + `node:assert`). Output saved with `npm test > docs/test-results.txt`, see [`docs/test-results.txt`](docs/test-results.txt).
+126 tests in 8 files with the Node.js built-in test runner (`node:test` + `node:assert`). Output saved with `npm test > docs/test-results.txt`, see [`docs/test-results.txt`](docs/test-results.txt).
 
 | File | Covers |
 |---|---|
@@ -344,7 +349,8 @@ npm test
 | `test/booking-model.test.js` | `Booking` methods (30% boundary, overpaying, check-in/out rules, private status) and every custom error class |
 | `test/external-apis.test.js` | Nager.Date, Open-Meteo and Xendit with **`mock.fn()` fake fetch**: resolved and rejected Promises, cache, shared in-flight request, fallback, timeout, bad reply, test-key rules, webhook token |
 | `test/events.test.js` | EventEmitter + `fs.appendFile` callback writes the audit log |
-| `test/api.test.js` | Starts the app on a test port and calls the endpoints with **`fetch`**: 200/201/204, validation 400, 401, 403, not found 404, double booking 409, payments, check-in/out, Xendit webhook with **`mock.method()`**, reports, CSV |
+| `test/api.test.js` | Starts the app on a test port and calls the endpoints with **`fetch`**: 200/201/204, validation 400, 401, 403, not found 404, double booking 409, payments (cash, Maya, card), pay now vs pay on arrival, demo checkout (paid, failed, someone else's), full-balance payment, sorting and filters, check-in/out, Xendit webhook with **`mock.method()`**, reports, CSV |
+| `test/db-migration.test.js` | An old database file upgrades itself (new columns and payment methods) without losing rows |
 | `test/seed-and-recursion.test.js` | 20+ users per role and records per table, no double bookings in the seed, hashed passwords, recursive next-free-date search |
 
 `test/helpers.js` holds the shared setup (in-memory database, test server, small fetch client); it has no tests of its own.
@@ -384,7 +390,7 @@ The unreviewed version is in [`ai-slop/`](ai-slop/), generated from one short pr
 | Accessibility | No labels, low contrast | Labels, focus rings, `aria-live`, keyboard dialogs |
 | Responsiveness | Fixed 1100 px | Mobile-first Tailwind, collapsible menu |
 | Performance | No caching | Cached holidays/weather, parallel requests, built CSS |
-| Tests | None | 114 `node:test` tests |
+| Tests | None | 126 `node:test` tests |
 | Documentation | None | README, endpoint table, architecture page |
 
 ## 15. AI usage disclosure
