@@ -1,10 +1,11 @@
-// SQLite connection and schema. better-sqlite3 runs queries synchronously,
-// which keeps the code simple. Every query uses ? placeholders so user input
+// SQLite connection and schema, using Node.js's built-in node:sqlite module
+// (no extra package and no C++ compiler needed on Windows). Queries run
+// synchronously, which keeps the code simple. Every query uses ? placeholders so user input
 // is never pasted into SQL text (prevents SQL injection).
 
 import path from 'node:path';
 import fs from 'node:fs';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -71,13 +72,33 @@ CREATE TABLE IF NOT EXISTS payments (
 );
 `;
 
+/**
+ * Wraps fn so it runs inside BEGIN ... COMMIT. If fn throws, everything it
+ * changed is rolled back (ROLLBACK), so a booking is never half-saved.
+ * Usage: const save = db.transaction(() => { ...queries... }); save();
+ */
+function runInTransaction(conn, fn) {
+  return (...args) => {
+    conn.exec('BEGIN IMMEDIATE');
+    try {
+      const result = fn(...args);
+      conn.exec('COMMIT');
+      return result;
+    } catch (err) {
+      conn.exec('ROLLBACK');
+      throw err;
+    }
+  };
+}
+
 let db = null;
 
 function openDb(file = process.env.DB_PATH || path.join(__dirname, '..', '..', 'data', 'kubostay.db')) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
-  const conn = new Database(file);
-  conn.pragma('journal_mode = WAL');
-  conn.pragma('foreign_keys = ON');
+  const conn = new DatabaseSync(file);
+  if (file !== ':memory:') conn.exec('PRAGMA journal_mode = WAL');
+  conn.exec('PRAGMA foreign_keys = ON');
+  conn.transaction = (fn) => runInTransaction(conn, fn);
   conn.exec(SCHEMA);
   return conn;
 }
