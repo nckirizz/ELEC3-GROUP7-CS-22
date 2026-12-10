@@ -178,14 +178,14 @@ export function homeFor(user) {
 
 const NAV = [
   { href: '/', label: 'Book a cottage', roles: null },
-  { href: '/#about', label: 'About', roles: null },
+  { href: '/about.html', label: 'About', roles: null },
   { href: '/my-bookings.html', label: 'My bookings', roles: ['guest'] },
   { href: '/desk.html', label: 'Front desk', roles: ['staff', 'owner'] },
   { href: '/cottages.html', label: 'Cottages', roles: ['owner'] },
   { href: '/reports.html', label: 'Reports', roles: ['owner'] },
   { href: '/users.html', label: 'Users', roles: ['owner'] },
-  { href: '/compare.html', label: 'Compare', roles: null },
-  { href: '/architecture.html', label: 'Architecture', roles: null },
+  { href: '/activity.html', label: 'Activity', roles: ['staff', 'owner'] },
+  { href: '/project.html', label: "How it's built", roles: null },
 ];
 
 export async function renderNav() {
