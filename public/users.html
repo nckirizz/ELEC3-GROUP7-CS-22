@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Users · KuboStay</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="min-h-screen">
+  <header id="site-header" class="sticky top-0 z-40 border-b border-sand-200 bg-white/95 backdrop-blur"></header>
+  <main class="mx-auto max-w-6xl px-4 py-8">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div><h1 class="text-3xl font-semibold">User accounts</h1><p id="counts" class="text-sm text-slate-600"></p></div>
+      <button id="add-btn" class="btn-primary">Add user</button>
+    </div>
+    <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex gap-1 rounded-xl bg-white p-1 shadow-sm" role="tablist" aria-label="Role">
+        <button class="tab" role="tab" aria-selected="true" data-role="guest">Guests</button>
+        <button class="tab" role="tab" aria-selected="false" data-role="staff">Front desk</button>
+        <button class="tab" role="tab" aria-selected="false" data-role="owner">Owners</button>
+      </div>
+      <label class="sr-only" for="u-search">Search users</label>
+      <input id="u-search" class="input max-w-xs" placeholder="Search name or email">
+    </div>
+    <div class="table-wrap mt-4">
+      <table class="data-table"><thead><tr><th>Name</th><th>Email</th><th>Mobile</th><th>Since</th><th><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody id="rows" class="divide-y divide-sand-100"></tbody></table>
+    </div>
+  </main>
+  <dialog id="user-dialog" class="m-auto w-[min(30rem,calc(100%-2rem))] rounded-2xl p-0 shadow-xl">
+    <form id="user-form" class="space-y-3 p-6" novalidate>
+      <h2 id="dialog-title" class="text-xl font-semibold">Add user</h2>
+      <div id="role-wrap"><label class="label" for="u-role">Role</label><select class="input" id="u-role" name="role"><option value="staff">Front desk staff</option><option value="owner">Owner</option><option value="guest">Guest</option></select></div>
+      <div><label class="label" for="u-name">Full name</label><input class="input" id="u-name" name="name" required></div>
+      <div><label class="label" for="u-email">Email</label><input class="input" id="u-email" name="email" type="email" required></div>
+      <div><label class="label" for="u-phone">Mobile (optional)</label><input class="input" id="u-phone" name="phone" placeholder="09171234567"></div>
+      <div id="pw-wrap"><label class="label" for="u-pw">Temporary password</label><input class="input" id="u-pw" name="password" type="text" autocomplete="off"><p class="mt-1 text-xs text-slate-500">At least 8 characters with a letter and a number.</p></div>
+      <p data-form-error class="hidden rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert"></p>
+      <div class="flex justify-end gap-2"><button type="button" class="btn-ghost" data-close>Close</button><button type="submit" class="btn-primary">Save</button></div>
+    </form>
+  </dialog>
+  <script type="module" src="/js/users.js"></script>
+</body>
+</html>

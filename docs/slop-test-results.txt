@@ -1,0 +1,220 @@
+▶ engineered version
+  ✔ valid booking returns 201 Created (71.26103ms)
+  ✔ blocks a double booking with 409 (14.787248ms)
+  ✔ rejects a missing check-in date with 400 (8.673216ms)
+  ✔ rejects check-out before check-in with 400 (10.591886ms)
+  ✔ rejects more guests than the cottage holds with 400 (8.200244ms)
+  ✔ rejects a date in the past with 400 (9.96199ms)
+  ✔ unknown cottage gives 404, not a crash (7.150867ms)
+  ✔ booking requires login (401) (6.252102ms)
+  ✔ errors use one JSON format { error } (7.273003ms)
+  ✔ new bookings stay pending until the down payment is paid (7.650855ms)
+✔ engineered version (156.782434ms)
+▶ ai-slop version
+  ✖ valid booking returns 201 Created (6.034974ms)
+  ✖ blocks a double booking with 409 (3.804201ms)
+  ✖ rejects a missing check-in date with 400 (1.728136ms)
+  ✖ rejects check-out before check-in with 400 (1.898673ms)
+  ✖ rejects more guests than the cottage holds with 400 (1.746167ms)
+  ✖ rejects a date in the past with 400 (2.388813ms)
+  ✖ unknown cottage gives 404, not a crash (2.198746ms)
+  ✖ booking requires login (401) (1.916411ms)
+  ✖ errors use one JSON format { error } (1.934105ms)
+  ✖ new bookings stay pending until the down payment is paid (1.970479ms)
+✖ ai-slop version (26.808516ms)
+ℹ tests 20
+ℹ suites 2
+ℹ pass 10
+ℹ fail 10
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 317.045157
+
+✖ failing tests:
+
+test at ai-slop/compare.slop.js:46:5
+✖ valid booking returns 201 Created (6.034974ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  200 !== 201
+  
+      at TestContext.<anonymous> (file:///home/claude/kubostay/ai-slop/compare.slop.js:47:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1442:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 200,
+    expected: 201,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at ai-slop/compare.slop.js:49:5
+✖ blocks a double booking with 409 (3.804201ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  200 !== 409
+  
+      at TestContext.<anonymous> (file:///home/claude/kubostay/ai-slop/compare.slop.js:51:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 200,
+    expected: 409,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at ai-slop/compare.slop.js:53:5
+✖ rejects a missing check-in date with 400 (1.728136ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  200 !== 400
+  
+      at TestContext.<anonymous> (file:///home/claude/kubostay/ai-slop/compare.slop.js:54:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 200,
+    expected: 400,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at ai-slop/compare.slop.js:56:5
+✖ rejects check-out before check-in with 400 (1.898673ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  200 !== 400
+  
+      at TestContext.<anonymous> (file:///home/claude/kubostay/ai-slop/compare.slop.js:57:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 200,
+    expected: 400,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at ai-slop/compare.slop.js:59:5
+✖ rejects more guests than the cottage holds with 400 (1.746167ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  200 !== 400
+  
+      at TestContext.<anonymous> (file:///home/claude/kubostay/ai-slop/compare.slop.js:60:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 200,
+    expected: 400,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at ai-slop/compare.slop.js:62:5
+✖ rejects a date in the past with 400 (2.388813ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  200 !== 400
+  
+      at TestContext.<anonymous> (file:///home/claude/kubostay/ai-slop/compare.slop.js:63:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 200,
+    expected: 400,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at ai-slop/compare.slop.js:65:5
+✖ unknown cottage gives 404, not a crash (2.198746ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  500 !== 404
+  
+      at TestContext.<anonymous> (file:///home/claude/kubostay/ai-slop/compare.slop.js:66:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 500,
+    expected: 404,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at ai-slop/compare.slop.js:68:5
+✖ booking requires login (401) (1.916411ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  200 !== 401
+  
+      at TestContext.<anonymous> (file:///home/claude/kubostay/ai-slop/compare.slop.js:69:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 200,
+    expected: 401,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at ai-slop/compare.slop.js:71:5
+✖ errors use one JSON format { error } (1.934105ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'undefined'
+  - 'string'
+  
+      at TestContext.<anonymous> (file:///home/claude/kubostay/ai-slop/compare.slop.js:73:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'undefined',
+    expected: 'string',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at ai-slop/compare.slop.js:75:5
+✖ new bookings stay pending until the down payment is paid (1.970479ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'confirmed'
+  - 'pending'
+  
+      at TestContext.<anonymous> (file:///home/claude/kubostay/ai-slop/compare.slop.js:77:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'confirmed',
+    expected: 'pending',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
