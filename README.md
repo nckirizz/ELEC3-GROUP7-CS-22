@@ -4,7 +4,7 @@ Online cottage and room reservations for Lingayen beach resorts: live availabili
 
 **Live URL:** https://kubostay.onrender.com · **Architecture page:** `/architecture` · **ELEC3 Case Study CS-22 · Group 7**
 
-![Node](https://img.shields.io/badge/node-22%2B-2f928e) ![Express](https://img.shields.io/badge/express-5-1f5e5d) ![Tests](https://img.shields.io/badge/tests-126%20passing-1a7f4e)
+![Node](https://img.shields.io/badge/node-22%2B-2f928e) ![Express](https://img.shields.io/badge/express-5-1f5e5d) ![Tests](https://img.shields.io/badge/tests-131%20passing-1a7f4e)
 
 ---
 
@@ -45,6 +45,7 @@ Business rules:
 - **Two ways to pay.** When booking, the guest chooses **Pay 30% now, cashless** (GCash, Maya or card) or **Reserve now, pay on arrival** at the front desk (cash, GCash, Maya, card or bank transfer; arrive by 2 PM). Guests can also pay the full balance online before arriving.
 - **Down payment.** 30% (rounded up) confirms a booking. Check-in needs a confirmed booking on or after the check-in date, so for pay-on-arrival guests the front desk uses **Collect & check in**. Check-out needs the balance at ₱0.
 - **Demo login.** The login page has one-click buttons for the owner, front desk and guest sample accounts.
+- **Sign-up with an email code (OTP).** Guests enter first name, last name, email and password, then type the 6-digit code sent to their email. The account is only created after the right code. The code is stored as a hash, expires in 10 minutes, allows 5 wrong tries, and a new one can be sent every 30 seconds. Without an email service key the site runs in a labelled **demo mode** that shows the code on screen.
 - **Money trail.** Bookings with payments cannot be deleted (cancel instead). Cottages with bookings cannot be deleted (set inactive).
 
 ## 4. Tech stack
@@ -149,7 +150,9 @@ All responses are JSON. Errors always look like `{ "error": "message" }` (plus `
 | Method | Path | Description | Request body | Sample response | Role |
 |---|---|---|---|---|---|
 | GET | `/api/health` | Server status | – | `{"status":"ok","today":"2026-12-11"}` | public |
-| POST | `/api/auth/register` | Create guest account | `{name,email,phone?,password}` | `201 {"user":{...,"role":"guest"}}` | public |
+| POST | `/api/auth/register` | Sign-up step 1: check the form and send a 6-digit code | `{firstName,lastName,email,phone?,password}` | `202 {"email":"...","delivery":"email"\|"demo","resendInSeconds":30}` / `400` / `409` | public |
+| POST | `/api/auth/register/verify` | Sign-up step 2: the code creates the account and logs in | `{email,code}` | `201 {"user":{...,"firstName":"Ana","lastName":"Cruz"}}` / `400` wrong or expired / `429` after 5 wrong codes | public |
+| POST | `/api/auth/register/resend` | Send a new code (every 30 s at most) | `{email}` | `200` / `429` | public |
 | POST | `/api/auth/login` | Log in | `{email,password}` | `{"user":{...}}` / `401` | public |
 | POST | `/api/auth/logout` | Log out | – | `204` | any |
 | GET | `/api/auth/me` | Current user | – | `{"user":{...}}` or `{"user":null}` | public |
@@ -196,6 +199,7 @@ Status codes used: 200, 201, 204, 400, 401, 403, 404, 409, 500, 503.
 |---|---|---|---|
 | Nager.Date | https://date.nager.at | PH public holidays → holiday rate (+30%) and holiday notes | No |
 | Open-Meteo | https://open-meteo.com | 16-day Lingayen forecast on the booking page | No |
+| Brevo (email) | https://developers.brevo.com | Sends the 6-digit sign-up code | Yes, `BREVO_API_KEY` (free plan); without it, demo mode |
 | Xendit (test mode) | https://developers.xendit.co | Hosted checkout for cashless payments (GCash, Maya, card) | Yes, `xnd_development_...` test key only |
 
 All three are called **from the server only**, with a timeout (5 s, Xendit 10 s). A failure never crashes the system:
@@ -205,6 +209,8 @@ All three are called **from the server only**, with a timeout (5 s, Xendit 10 s)
 - **Xendit.** Stays *Inactive* until a test key is set; live keys are refused. The amount always comes from the database. A payment is marked paid only after the server asks Xendit for the invoice status. A webhook alone is not trusted, and the browser redirect is not trusted.
 
 **Turning on Xendit test mode:** create a free Xendit account → switch the dashboard to **Test mode** → Settings → API keys → generate a secret key with *Money-in write* permission → set `XENDIT_SECRET_KEY`. For the webhook: Settings → Webhooks → Invoices paid → `https://YOUR-SERVICE.onrender.com/api/payments/xendit/webhook`, then copy the verification token to `XENDIT_WEBHOOK_TOKEN`. Also set `PUBLIC_URL`. No real money moves in test mode.
+
+**Turning on real sign-up emails (Brevo):** create a free Brevo account → Senders, domains & dedicated IPs → **Senders** → add and verify your own email address → SMTP & API → **API keys** → create a key → set `BREVO_API_KEY` and `MAIL_FROM` (the verified address) on Render. Render's free plan blocks SMTP ports, which is why the code is sent through Brevo's HTTP API. Emails from a free Gmail sender may land in Spam.
 
 ## 9. Installation and run
 
@@ -247,6 +253,9 @@ The first start loads the sample data automatically when the database is empty.
 | `XENDIT_SECRET_KEY` | no | `xnd_development_...` | Turns on online test payments |
 | `XENDIT_WEBHOOK_TOKEN` | with Xendit | from Xendit dashboard | Verifies webhook calls |
 | `ONLINE_PAYMENTS` | no | `off` | Hides online payment when there is no Xendit key (the demo checkout is on by default) |
+| `BREVO_API_KEY` | no | `xkeysib-...` | Emails the sign-up code. Blank = demo mode (code shown on screen) |
+| `MAIL_FROM` | with Brevo | `you@gmail.com` | Sender address, verified in Brevo (Senders) |
+| `MAIL_FROM_NAME` | no | `KuboStay` | Sender name in the email |
 
 ## 11. Database and sample data
 
@@ -340,7 +349,7 @@ Pictures: each type uses `public/img/cottages/<type-name>.jpg` (for example `kub
 npm test
 ```
 
-126 tests in 8 files with the Node.js built-in test runner (`node:test` + `node:assert`). Output saved with `npm test > docs/test-results.txt`, see [`docs/test-results.txt`](docs/test-results.txt).
+131 tests in 8 files with the Node.js built-in test runner (`node:test` + `node:assert`). Output saved with `npm test > docs/test-results.txt`, see [`docs/test-results.txt`](docs/test-results.txt).
 
 | File | Covers |
 |---|---|
@@ -350,7 +359,7 @@ npm test
 | `test/external-apis.test.js` | Nager.Date, Open-Meteo and Xendit with **`mock.fn()` fake fetch**: resolved and rejected Promises, cache, shared in-flight request, fallback, timeout, bad reply, test-key rules, webhook token |
 | `test/events.test.js` | EventEmitter + `fs.appendFile` callback writes the audit log |
 | `test/api.test.js` | Starts the app on a test port and calls the endpoints with **`fetch`**: 200/201/204, validation 400, 401, 403, not found 404, double booking 409, payments (cash, Maya, card), pay now vs pay on arrival, demo checkout (paid, failed, someone else's), full-balance payment, sorting and filters, check-in/out, Xendit webhook with **`mock.method()`**, reports, CSV |
-| `test/db-migration.test.js` | An old database file upgrades itself (new columns and payment methods) without losing rows |
+| `test/db-migration.test.js` | An old database file upgrades itself (new columns, payment methods, first and last names) without losing rows |
 | `test/seed-and-recursion.test.js` | 20+ users per role and records per table, no double bookings in the seed, hashed passwords, recursive next-free-date search |
 
 `test/helpers.js` holds the shared setup (in-memory database, test server, small fetch client); it has no tests of its own.
@@ -390,7 +399,7 @@ The unreviewed version is in [`ai-slop/`](ai-slop/), generated from one short pr
 | Accessibility | No labels, low contrast | Labels, focus rings, `aria-live`, keyboard dialogs |
 | Responsiveness | Fixed 1100 px | Mobile-first Tailwind, collapsible menu |
 | Performance | No caching | Cached holidays/weather, parallel requests, built CSS |
-| Tests | None | 126 `node:test` tests |
+| Tests | None | 131 `node:test` tests |
 | Documentation | None | README, endpoint table, architecture page |
 
 ## 15. AI usage disclosure
