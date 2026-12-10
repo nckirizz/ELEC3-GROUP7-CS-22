@@ -17,18 +17,60 @@
         <h1 class="text-3xl font-semibold">Front desk</h1>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <div class="flex gap-1 rounded-xl bg-white p-1 shadow-sm" role="tablist" aria-label="View">
-          <button class="tab" role="tab" aria-selected="true" aria-controls="view-list" data-view="list">Bookings</button>
-          <button class="tab" role="tab" aria-selected="false" aria-controls="view-board" data-view="board">Unit board</button>
-        </div>
+        <button class="btn-ghost" id="scan-btn">▣ Scan QR</button>
         <button class="btn-coral" id="new-btn">+ Walk-in booking</button>
       </div>
     </div>
 
-    <!-- Filter tiles: one click shows that list -->
-    <div id="tiles" class="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 lg:gap-4" role="group" aria-label="Quick filters"></div>
+    <div class="mt-6 flex flex-wrap gap-1 rounded-xl bg-white p-1 shadow-sm sm:inline-flex" role="tablist" aria-label="View">
+      <button class="tab" role="tab" aria-selected="true" aria-controls="view-today" data-view="today">Today</button>
+      <button class="tab" role="tab" aria-selected="false" aria-controls="view-queue" data-view="queue">Queue <span id="queue-count" class="ml-1 hidden rounded-full bg-coral-500 px-1.5 text-xs text-white"></span></button>
+      <button class="tab" role="tab" aria-selected="false" aria-controls="view-calendar" data-view="calendar">Calendar</button>
+      <button class="tab" role="tab" aria-selected="false" aria-controls="view-list" data-view="list">All bookings</button>
+      <button class="tab" role="tab" aria-selected="false" aria-controls="view-board" data-view="board">Unit board</button>
+    </div>
 
-    <section id="view-list" class="mt-6">
+    <!-- TODAY: check-in and check-out in three clear columns -->
+    <section id="view-today" class="mt-6">
+      <div class="grid gap-6 lg:grid-cols-3">
+        <div><h2 class="flex items-center gap-2 text-lg font-semibold"><span class="grid h-7 w-7 place-items-center rounded-full bg-amber-100 text-sm">→</span>Arriving today <span id="arr-count" class="text-slate-500"></span></h2><ol id="today-arrivals" class="mt-3 space-y-3"></ol></div>
+        <div><h2 class="flex items-center gap-2 text-lg font-semibold"><span class="grid h-7 w-7 place-items-center rounded-full bg-blue-100 text-sm">●</span>In-house <span id="in-count" class="text-slate-500"></span></h2><ol id="today-inhouse" class="mt-3 space-y-3"></ol></div>
+        <div><h2 class="flex items-center gap-2 text-lg font-semibold"><span class="grid h-7 w-7 place-items-center rounded-full bg-emerald-100 text-sm">←</span>Leaving today <span id="dep-count" class="text-slate-500"></span></h2><ol id="today-departures" class="mt-3 space-y-3"></ol></div>
+      </div>
+    </section>
+
+    <!-- QUEUE: things that need a decision -->
+    <section id="view-queue" class="mt-6 hidden">
+      <div class="grid gap-6 xl:grid-cols-3">
+        <div><h2 class="text-lg font-semibold">Payment proofs to check</h2><p class="text-sm text-slate-600">Screenshots of GCash, Maya or bank transfers.</p><ol id="q-proofs" class="mt-3 space-y-3"></ol></div>
+        <div><h2 class="text-lg font-semibold">Cancellation requests</h2><p class="text-sm text-slate-600">Refund suggested by the resort policy.</p><ol id="q-cancels" class="mt-3 space-y-3"></ol></div>
+        <div><h2 class="text-lg font-semibold">Reservations to approve</h2><p class="text-sm text-slate-600">Pending, not yet accepted by the desk.</p><ol id="q-reservations" class="mt-3 max-h-[70vh] space-y-3 overflow-y-auto pr-1"></ol></div>
+      </div>
+    </section>
+
+    <!-- CALENDAR -->
+    <section id="view-calendar" class="mt-6 hidden">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <button class="btn-ghost btn-sm" id="cal-prev" aria-label="Earlier">‹</button>
+          <button class="btn-ghost btn-sm" id="cal-today">Today</button>
+          <button class="btn-ghost btn-sm" id="cal-next" aria-label="Later">›</button>
+          <b id="cal-range" class="ml-2"></b>
+          <select id="cal-span" class="input w-auto py-1.5 text-sm" aria-label="Days shown"><option value="7">1 week</option><option value="14" selected>2 weeks</option><option value="31">1 month</option></select>
+        </div>
+        <p class="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+          <span><span class="mr-1 inline-block h-3 w-3 rounded-sm border border-emerald-300 bg-emerald-100 align-middle"></span>Available</span>
+          <span><span class="mr-1 inline-block h-3 w-3 rounded-sm bg-amber-300 align-middle"></span>Pending</span>
+          <span><span class="mr-1 inline-block h-3 w-3 rounded-sm bg-red-400 align-middle"></span>Reserved / in-house</span>
+          <span><span class="mr-1 inline-block h-3 w-3 rounded-sm bg-slate-300 align-middle"></span>Unavailable</span>
+        </p>
+      </div>
+      <div id="cal-grid" class="table-wrap mt-3 max-h-[70vh] overflow-auto"></div>
+    </section>
+
+    <section id="view-list" class="mt-6 hidden">
+      <!-- Filter tiles: one click shows that list -->
+      <div id="tiles" class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 lg:gap-4" role="group" aria-label="Quick filters"></div>
       <form id="filter-form" class="flex flex-wrap items-end gap-3" role="search">
         <div class="min-w-48 flex-1"><label class="sr-only" for="f-q">Search</label><input class="input" id="f-q" name="q" placeholder="Search reference, guest or unit"></div>
         <div><label class="sr-only" for="f-status">Status</label>
@@ -71,6 +113,20 @@
       <div id="board" class="mt-4 grid gap-6 lg:grid-cols-2"></div>
     </section>
   </main>
+
+  <dialog id="scan-dialog" class="m-auto w-[min(28rem,calc(100%-2rem))] rounded-2xl p-0 shadow-xl">
+    <form id="scan-form" class="space-y-3 p-6" novalidate>
+      <h2 class="text-xl font-semibold">Scan the guest's QR code</h2>
+      <video id="scan-video" class="hidden aspect-square w-full rounded-xl bg-black object-cover" muted playsinline></video>
+      <button type="button" id="camera-btn" class="btn-ghost hidden w-full">📷 Use the camera</button>
+      <div>
+        <label class="label" for="scan-code">Or type / scan the code</label>
+        <input class="input font-mono" id="scan-code" name="code" placeholder="KS-0123A.xxxxxxxxxxxx" autocomplete="off">
+      </div>
+      <p data-form-error class="hidden rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert"></p>
+      <div class="flex justify-end gap-2"><button type="button" class="btn-ghost" data-close>Close</button><button class="btn-primary" type="submit">Open booking</button></div>
+    </form>
+  </dialog>
 
   <dialog id="detail" class="m-auto w-[min(40rem,calc(100%-2rem))] rounded-2xl p-0 shadow-xl">
     <div class="max-h-[85vh] overflow-y-auto p-6" id="detail-body"></div>

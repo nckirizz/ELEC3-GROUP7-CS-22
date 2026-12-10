@@ -4,6 +4,7 @@ import {
   api, requireUser, renderNav, peso, formatDate, statusBadge, escapeHtml, toast, withBusy, showFormError, clearFormError,
   todayManila, addDays, formData, cottageOptions,
 } from './common.js';
+import { initTools, loadView, refreshQueueCount } from './desk-tools.js';
 
 const today = todayManila();
 const detail = document.getElementById('detail');
@@ -157,18 +158,25 @@ document.getElementById('board').addEventListener('click', (e) => {
 });
 
 // ---------- views ----------
+const VIEWS = ['today', 'queue', 'calendar', 'list', 'board'];
+let currentView = 'today';
+
 function showView(name) {
+  currentView = name;
   document.querySelectorAll('[data-view]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.view === name)));
-  document.getElementById('view-list').classList.toggle('hidden', name !== 'list');
-  document.getElementById('view-board').classList.toggle('hidden', name !== 'board');
+  VIEWS.forEach((v) => document.getElementById(`view-${v}`).classList.toggle('hidden', v !== name));
   if (name === 'board') loadBoard();
+  if (name === 'list') { loadTiles(); loadRows(); }
+  loadView(name);
+  try { sessionStorage.setItem('kubostay:desk-view', name); } catch { /* private mode */ }
 }
 document.querySelectorAll('[data-view]').forEach((t) => t.addEventListener('click', () => showView(t.dataset.view)));
 
 function refreshAll() {
-  loadTiles();
-  loadRows();
-  if (!document.getElementById('view-board').classList.contains('hidden')) loadBoard();
+  if (currentView === 'list') { loadTiles(); loadRows(); }
+  if (currentView === 'board') loadBoard();
+  loadView(currentView);
+  refreshQueueCount();
 }
 
 // ---------- booking detail ----------
@@ -208,6 +216,7 @@ function renderDetail(b, payments) {
       <div><dt class="text-slate-500">Paid</dt><dd class="font-medium">${peso(b.amountPaid)}</dd></div>
       <div><dt class="text-slate-500">Balance</dt><dd class="font-semibold ${b.balance ? 'text-coral-600' : 'text-sea-700'}">${peso(b.balance)}</dd></div>
       <div class="col-span-2 sm:col-span-3"><dt class="text-slate-500">Payment option</dt><dd class="font-medium">${b.paymentPlan === 'on_arrival' ? 'Pay on arrival at the front desk' : 'Pay online (GCash, Maya or card) before arrival'}</dd></div>
+      ${b.addons?.length ? `<div class="col-span-2 sm:col-span-3"><dt class="text-slate-500">Extras (${peso(b.addonsTotal)})</dt><dd class="mt-1 flex flex-wrap gap-1.5">${b.addons.map((x) => `<span class="rounded-full bg-sand-100 px-2.5 py-0.5 text-xs font-medium">${x.icon} ${escapeHtml(x.name)} × ${x.quantity}</span>`).join('')}</dd></div>` : ''}
     </dl>
     ${b.notes ? `<p class="mt-3 rounded-lg bg-sand-50 p-3 text-sm">📝 ${escapeHtml(b.notes)}</p>` : ''}
 
@@ -229,6 +238,7 @@ function renderDetail(b, payments) {
       ${b.status === 'checked_in' ? `<button class="btn-primary btn-sm" data-act="check-out" ${b.balance ? 'disabled title="Collect the balance first"' : ''}>Check out</button>` : ''}
       ${['pending', 'confirmed'].includes(b.status) ? '<button class="btn-ghost btn-sm" data-act="edit">Edit</button><button class="btn-danger btn-sm" data-act="cancel">Cancel booking</button>' : ''}
       ${b.amountPaid === 0 ? '<button class="btn-danger btn-sm" data-act="delete">Delete</button>' : ''}
+      <a class="btn-ghost btn-sm" href="/receipt.html?booking=${b.id}" target="_blank" rel="noopener">Receipt${['confirmed', 'checked_in', 'checked_out'].includes(b.status) ? ' &amp; QR' : ''}</a>
     </div>
 
     <form id="edit-booking" class="mt-4 hidden grid gap-3 rounded-xl border border-sand-200 p-4 sm:grid-cols-2" novalidate>
@@ -243,7 +253,7 @@ function renderDetail(b, payments) {
 
     <h3 class="mt-6 text-base font-semibold">Payments</h3>
     ${payments.length ? `<ul class="mt-2 divide-y divide-sand-200 rounded-lg border border-sand-200 text-sm">${payments.map((p) => `
-      <li class="flex flex-wrap justify-between gap-2 p-2"><span><b>${escapeHtml(p.methodName)}</b> · ${p.source === 'online' ? 'online' : 'front desk'} · ${p.kind.replace('_', ' ')}${p.receivedBy ? ` · by ${escapeHtml(p.receivedBy)}` : ''}<br><span class="font-mono text-xs text-slate-500">${escapeHtml(p.reference || '—')}</span></span>
+      <li class="flex flex-wrap justify-between gap-2 p-2"><span><b>${escapeHtml(p.payerAccount || p.methodName)}</b> · ${p.source === 'online' ? 'online' : 'front desk'} · ${p.kind.replace('_', ' ')}${p.receivedBy ? ` · by ${escapeHtml(p.receivedBy)}` : ''}<br><span class="font-mono text-xs text-slate-500">${escapeHtml(p.reference || '—')}</span></span>
       <span>${peso(p.amount)} <span class="text-slate-500">(${p.status})</span></span></li>`).join('')}</ul>` : '<p class="mt-1 text-sm text-slate-500">No payments yet.</p>'}`;
 
   const payForm = detailBody.querySelector('#pay-form');
@@ -302,11 +312,13 @@ async function runAction(id, act, button) {
   });
 }
 
-// Row buttons (Check in / Check out) work without opening the dialog.
-rows.addEventListener('click', (e) => {
-  const button = e.target.closest('[data-act]');
-  if (button) runAction(button.dataset.id, button.dataset.act, button);
-});
+// Row and card buttons (Check in / Check out) work without opening the dialog.
+for (const area of [rows, document.getElementById('view-today')]) {
+  area.addEventListener('click', (e) => {
+    const button = e.target.closest('[data-act]');
+    if (button) runAction(button.dataset.id, button.dataset.act, button);
+  });
+}
 
 detail.addEventListener('click', (e) => {
   if (e.target === detail || e.target.closest('[data-close]')) { detail.close(); return; }
@@ -336,12 +348,12 @@ newForm.querySelectorAll('[name="guestMode"]').forEach((r) => r.addEventListener
   document.getElementById('walkin-guest').classList.toggle('hidden', !walkin);
 }));
 
-function openNewBooking(cottageId) {
+function openNewBooking(cottageId, date = today) {
   newForm.reset();
   clearFormError(newForm);
-  newForm.checkIn.value = today;
+  newForm.checkIn.value = date;
   newForm.checkIn.min = today;
-  newForm.checkOut.value = addDays(today, 1);
+  newForm.checkOut.value = addDays(date, 1);
   if (cottageId) newForm.cottageId.value = String(cottageId);
   document.getElementById('existing-guest').classList.remove('hidden');
   document.getElementById('walkin-guest').classList.add('hidden');
@@ -360,11 +372,11 @@ function updateQuote() {
     newForm.checkOut.disabled = day;
     if (day || newForm.checkOut.value <= newForm.checkIn.value) newForm.checkOut.value = addDays(newForm.checkIn.value, 1);
     if (!newForm.cottageId.value || !newForm.checkIn.value) return;
-    const params = new URLSearchParams({ cottageId: newForm.cottageId.value, stayType: newForm.stayType.value, checkIn: newForm.checkIn.value, checkOut: newForm.checkOut.value });
+    const params = new URLSearchParams({ cottageId: newForm.cottageId.value, stayType: newForm.stayType.value, checkIn: newForm.checkIn.value, checkOut: newForm.checkOut.value, guests: newForm.guests.value || 1 });
     try {
       const { quote } = await api(`/quote?${params}`);
       box.innerHTML = `<div class="flex flex-wrap justify-between gap-2"><span>${quote.lines.map((l) => `${formatDate(l.date, { month: 'short', day: 'numeric' })}: ${peso(l.amount)}${l.rule !== 'Regular rate' ? ` (${escapeHtml(l.rule)})` : ''}`).join(' · ')}</span>
-        <span>Total <b>${peso(quote.total)}</b> · Down payment <b class="text-coral-600">${peso(quote.downPayment)}</b></span></div>`;
+        <span>${quote.entranceFee ? `Entrance ${quote.guests} × ${peso(quote.feePerGuest)} · ` : ''}Total <b>${peso(quote.total)}</b> · Down payment <b class="text-coral-600">${peso(quote.downPayment)}</b></span></div>`;
     } catch (err) { box.innerHTML = `<span class="text-red-700">${escapeHtml(err.message)}</span>`; }
   }, 200);
 }
@@ -408,6 +420,8 @@ newForm.addEventListener('submit', async (e) => {
   renderNav();
   cottages = (await api('/cottages')).cottages;
   newForm.cottageId.innerHTML = cottageOptions(cottages, null, (c) => `No. ${c.unitNo} · ${c.capacity} pax · ${peso(c.dayRate)}/${peso(c.overnightRate)}`);
-  loadTiles();
-  loadRows();
+  initTools({ openDetail, openNewBooking, refreshAll });
+  let saved = 'today';
+  try { saved = sessionStorage.getItem('kubostay:desk-view') || 'today'; } catch { /* private mode */ }
+  showView(VIEWS.includes(saved) ? saved : 'today');
 })();
