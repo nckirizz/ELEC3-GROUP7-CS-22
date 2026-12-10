@@ -204,7 +204,7 @@ export async function renderNav() {
     : `<a href="/login.html" class="btn-ghost btn-sm">Log in</a><a href="/register.html" class="btn-primary btn-sm">Sign up</a>`;
 
   header.innerHTML = `
-    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6 lg:px-8 py-3">
       <a href="/" class="flex items-center gap-2">
         <span aria-hidden="true" class="grid h-9 w-9 place-items-center rounded-xl bg-sea-700 font-display text-lg font-bold text-sand-100">K</span>
         <span class="font-display text-xl font-semibold text-sea-950">KuboStay</span>

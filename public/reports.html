@@ -10,7 +10,7 @@
 </head>
 <body class="min-h-screen">
   <header id="site-header" class="sticky top-0 z-40 border-b border-sand-200 bg-white/95 backdrop-blur"></header>
-  <main class="mx-auto max-w-6xl px-4 py-8">
+  <main class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 lg:py-12">
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div><h1 class="text-3xl font-semibold">Occupancy and income <span class="help-tip" tabindex="0" role="img" aria-label="Cancelled bookings are not counted." data-tip="Cancelled bookings are not counted.">?</span></h1></div>
       <form id="range-form" class="flex flex-wrap items-end gap-2">
@@ -21,7 +21,7 @@
       </form>
     </div>
     <p data-form-error class="mt-3 hidden rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert" id="range-error"></p>
-    <div id="tiles" class="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4"></div>
+    <div id="tiles" class="mt-6 grid grid-cols-2 gap-4 md:grid-cols-4 lg:gap-6"></div>
 
     <section class="card mt-6 p-5">
       <div class="flex items-baseline justify-between gap-2"><h2 class="text-lg font-semibold">Occupancy per day</h2><span class="text-xs text-slate-500">% of cottages booked</span></div>
