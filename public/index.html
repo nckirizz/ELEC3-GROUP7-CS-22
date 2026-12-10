@@ -74,10 +74,37 @@
     </section>
   </main>
 
-  <dialog id="book-dialog" class="m-auto w-[min(32rem,calc(100%-2rem))] rounded-2xl p-0 shadow-xl">
+  <dialog id="book-dialog" class="m-auto max-h-[92vh] w-[min(34rem,calc(100%-2rem))] overflow-y-auto rounded-2xl p-0 shadow-xl">
     <form id="book-form" method="dialog" class="space-y-4 p-6" novalidate>
       <h2 class="text-xl font-semibold">Confirm your booking</h2>
       <div id="book-summary" class="space-y-2 text-sm"></div>
+      <fieldset id="pay-choice">
+        <legend class="label">How do you want to pay?</legend>
+        <div class="grid gap-2">
+          <div id="pay-now-option" class="rounded-xl border border-slate-300 p-3 has-[input[name=paymentPlan]:checked]:border-sea-600 has-[input[name=paymentPlan]:checked]:bg-sea-50">
+            <label class="flex cursor-pointer gap-3">
+              <input type="radio" name="paymentPlan" value="pay_now" class="mt-1 accent-sea-700" checked>
+              <span>
+                <b class="block text-sm">Pay 30% now, cashless</b>
+                <span class="text-xs text-slate-600">Confirms your unit right away. The rest is paid at the resort.</span>
+              </span>
+            </label>
+            <div class="mt-2 flex flex-wrap gap-1.5 pl-7" role="radiogroup" aria-label="Payment method">
+              <label class="cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold has-checked:border-sea-700 has-checked:bg-sea-700 has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-sea-500"><input type="radio" name="method" value="gcash" class="sr-only" checked>GCash</label>
+              <label class="cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold has-checked:border-sea-700 has-checked:bg-sea-700 has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-sea-500"><input type="radio" name="method" value="maya" class="sr-only">Maya</label>
+              <label class="cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold has-checked:border-sea-700 has-checked:bg-sea-700 has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-sea-500"><input type="radio" name="method" value="card" class="sr-only">Credit/debit card</label>
+            </div>
+          </div>
+          <label class="flex cursor-pointer gap-3 rounded-xl border border-slate-300 p-3 has-checked:border-sea-600 has-checked:bg-sea-50">
+            <input type="radio" name="paymentPlan" value="on_arrival" class="mt-1 accent-sea-700">
+            <span>
+              <b class="block text-sm">Reserve now, pay on arrival</b>
+              <span class="text-xs text-slate-600">Pay at the front desk (cash, GCash, Maya or card) when you arrive. Please arrive by 2 PM on your check-in day.</span>
+            </span>
+          </label>
+        </div>
+        <p id="pay-mode-note" class="mt-2 hidden rounded-lg bg-amber-50 p-2 text-xs text-amber-900"></p>
+      </fieldset>
       <div>
         <label class="label" for="notes">Notes for the front desk (optional)</label>
         <textarea class="input" id="notes" name="notes" rows="2" maxlength="500" placeholder="e.g. arriving around 9 AM, birthday celebration"></textarea>
@@ -85,7 +112,7 @@
       <p data-form-error class="hidden rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert"></p>
       <div class="flex justify-end gap-2">
         <button type="button" class="btn-ghost" data-close>Back</button>
-        <button type="submit" class="btn-primary" id="book-submit">Book and pay down payment later</button>
+        <button type="submit" class="btn-primary" id="book-submit">Confirm booking</button>
       </div>
     </form>
   </dialog>

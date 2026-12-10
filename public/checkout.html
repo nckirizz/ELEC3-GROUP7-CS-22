@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Checkout · KuboStay</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="min-h-screen">
+  <header id="site-header" class="sticky top-0 z-40 border-b border-sand-200 bg-white/95 backdrop-blur"></header>
+  <main class="mx-auto max-w-lg px-4 py-8">
+    <div class="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" role="note">
+      <b>Demo checkout:</b> this payment is <b>simulated</b> for the class presentation. No real money is charged and no card or wallet details are asked for.
+    </div>
+    <section id="checkout" class="card p-6" aria-live="polite">
+      <div class="h-40 animate-pulse rounded-lg bg-sand-100"></div>
+    </section>
+  </main>
+  <script type="module" src="/js/checkout.js"></script>
+</body>
+</html>
