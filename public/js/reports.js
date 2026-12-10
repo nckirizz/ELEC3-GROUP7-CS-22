@@ -68,7 +68,7 @@ async function load() {
     const [occ, inc] = await Promise.all([api(`/reports/occupancy?${params}`), api(`/reports/income?${params}`)]);
 
     document.getElementById('tiles').innerHTML = [
-      ['Average occupancy', `${occ.averageRate}%`, `${occ.totalUnits} cottages, rooms and pavilions`],
+      ['Average occupancy', `${occ.averageRate}%`, `${occ.totalUnits} nipa huts and rooms`],
       ['Busiest day', occ.busiestDay ? formatDate(occ.busiestDay.date, { month: 'short', day: 'numeric' }) : '—', occ.busiestDay ? `${occ.busiestDay.occupied} of ${occ.totalUnits} booked` : ''],
       ['Collected', peso(inc.collected), 'Payments received in range'],
       ['Still to collect', peso(inc.bookings.outstanding), `From ${inc.bookings.count} bookings starting in range`],

@@ -17,6 +17,23 @@ export function addDays(dateStr, days) {
   return d.toISOString().slice(0, 10);
 }
 
+/** "Kubo Pamilya" -> "kubo-pamilya" (used for picture file names). */
+export function slug(text) {
+  return String(text).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+/** <option>s grouped by cottage type, e.g. <optgroup label="Kubo Pamilya"> No. 1 ... No. 10. */
+export function cottageOptions(cottages, selectedId, label = (c) => `No. ${c.unitNo} · ${c.capacity} pax`) {
+  const groups = new Map();
+  for (const c of cottages) {
+    const key = c.category || c.name;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(c);
+  }
+  return [...groups.entries()].map(([category, units]) => `<optgroup label="${escapeHtml(category)}">${units
+    .map((c) => `<option value="${c.id}" ${c.id === selectedId ? 'selected' : ''}>${escapeHtml(category)} ${escapeHtml(label(c))}</option>`).join('')}</optgroup>`).join('');
+}
+
 export function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
