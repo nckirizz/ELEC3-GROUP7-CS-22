@@ -52,7 +52,7 @@
   & th button { @apply inline-flex items-center gap-1 uppercase tracking-wide hover:text-sea-800; }
   & td { @apply px-4 py-3 align-middle; }
 }
-@utility tab { @apply rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-sea-50 aria-selected:bg-sea-700 aria-selected:text-white; }
+@utility tab { @apply rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-sea-50 aria-selected:bg-sea-700 aria-selected:text-white aria-pressed:bg-sea-700 aria-pressed:text-white; }
 
 /* "?" help icon: hover (or tap / keyboard focus) to read the explanation. */
 .help-tip {
@@ -110,4 +110,18 @@
   }
   :where(h1, h2, h3, b, label, legend, p, summary):has(> .help-tip) > .help-tip { margin-left: 0; }
   .text-center:has(> .help-tip) { justify-content: center; }
+}
+
+/* Star rating input. Labels are in order 5..1 and shown reversed, so the
+   checked star and every star after it in the HTML (the lower ones) light up. */
+@layer components {
+  .star-input label { color: var(--color-slate-300); transition: color 0.1s; }
+  .star-input label:has(:checked), .star-input label:has(:checked) ~ label { color: var(--color-amber-500); }
+  .star-input:hover label { color: var(--color-slate-300); }
+  .star-input label:hover, .star-input label:hover ~ label { color: var(--color-amber-400); }
+  .star-input label:has(:focus-visible) { outline: 2px solid var(--color-sea-500); border-radius: 4px; }
+}
+
+@media print {
+  #site-header, .no-print { display: none !important; }
 }
