@@ -45,9 +45,9 @@ async function loadRates() {
   const card = (title, body) => `<div class="card p-5"><h3 class="font-semibold">${title}</h3><p class="mt-1 text-sm text-slate-600">${body}</p></div>`;
   document.getElementById('rates-box').innerHTML = [
     card('Unit rate', 'Each hut or room has a day-use and an overnight rate, charged per date.'),
-    card(`Weekends +${r.weekendPercent}%`, `Fri and Sat nights, or Sat and Sun for day use. Holidays +${r.holidayPercent}%.`),
+    card(`Weekends +${r.weekendPercent}%`, `Fri and Sat nights, or Sat and Sun for day tour. Holidays +${r.holidayPercent}%.`),
     card('Seasons', r.seasons.length ? r.seasons.map((x) => `${escapeHtml(x.name)} (${x.startMd} to ${x.endMd}) +${x.percent}%`).join('<br>') : 'No seasonal rates right now.'),
-    card('Entrance fee', r.entranceFee.day || r.entranceFee.overnight ? `₱${r.entranceFee.day} per guest (day use), ₱${r.entranceFee.overnight} per guest (overnight). Extras like a grill set are added on top.` : 'No entrance fee. Extras like a grill set are added on top.'),
+    card('Entrance fee', r.entranceFee.day || r.entranceFee.overnight ? `₱${r.entranceFee.day} per guest (day tour), ₱${r.entranceFee.overnight} per guest (overnight). Extras like a grill set are added on top.` : 'No entrance fee. Extras like a grill set are added on top.'),
   ].join('');
 }
 

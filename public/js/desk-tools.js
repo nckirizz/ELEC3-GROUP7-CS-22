@@ -30,7 +30,7 @@ function todayCard(b, kind) {
     actions.push(`<button class="btn-primary btn-sm" data-act="check-out" data-id="${b.id}">Check out</button>`);
   }
   actions.push(`<button class="btn-ghost btn-sm" data-open="${b.id}">Details</button>`);
-  const time = kind === 'arrival' ? (b.stayType === 'day' ? 'Day use · 8 AM' : 'Check-in 2 PM')
+  const time = kind === 'arrival' ? (b.stayType === 'day' ? 'Day tour · 8 AM' : 'Check-in 2 PM')
     : kind === 'departure' ? (b.stayType === 'day' ? 'Leaves 5 PM' : 'Check-out 12 NN') : `Until ${dateShort(b.checkOut)}`;
   return `<li class="card p-4">
     <div class="flex items-start justify-between gap-2">
@@ -109,7 +109,7 @@ async function loadQueue() {
     <li class="card p-4 text-sm">
       <div class="flex items-start justify-between gap-2"><p class="font-semibold">${unit(b)}</p>${payChip(b)}</div>
       <p>${escapeHtml(b.guestName)} · ${b.guests} pax</p>
-      <p class="text-xs text-slate-500">${dateShort(b.checkIn)}${b.stayType === 'overnight' ? ` – ${dateShort(b.checkOut)}` : ' · day use'} · ${b.paymentPlan === 'on_arrival' ? 'pays on arrival' : 'paying online'}</p>
+      <p class="text-xs text-slate-500">${dateShort(b.checkIn)}${b.stayType === 'overnight' ? ` – ${dateShort(b.checkOut)}` : ' · day tour'} · ${b.paymentPlan === 'on_arrival' ? 'pays on arrival' : 'paying online'}</p>
       <div class="mt-3 flex flex-wrap gap-2">
         <button class="btn-primary btn-sm" data-approve="${b.id}">Approve</button>
         <button class="btn-ghost btn-sm" data-ask="decline-res-${b.id}">Decline…</button>

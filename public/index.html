@@ -33,10 +33,10 @@
             <legend class="label">Type of stay</legend>
             <div class="grid grid-cols-2 gap-2">
               <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 p-3 has-checked:border-sea-600 has-checked:bg-sea-50">
-                <input type="radio" name="stayType" value="day" class="accent-sea-700"> <span><b class="block text-sm">Day use</b><span class="text-xs text-slate-500">8 AM – 5 PM</span></span>
+                <input type="radio" name="stayType" value="day" class="accent-sea-700"> <span><b class="block text-sm">Day tour</b><span class="text-xs text-slate-500">8 AM – 5 PM, same day · nipa huts</span></span>
               </label>
               <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 p-3 has-checked:border-sea-600 has-checked:bg-sea-50">
-                <input type="radio" name="stayType" value="overnight" class="accent-sea-700" checked> <span><b class="block text-sm">Overnight</b><span class="text-xs text-slate-500">2 PM – 12 NN</span></span>
+                <input type="radio" name="stayType" value="overnight" class="accent-sea-700" checked> <span><b class="block text-sm">Overnight</b><span class="text-xs text-slate-500">2 PM → 12 noon next day · huts and rooms</span></span>
               </label>
             </div>
           </fieldset>
@@ -50,6 +50,7 @@
               <input class="input" type="date" id="checkOut" name="checkOut" required>
             </div>
           </div>
+          <p id="stay-summary" class="rounded-lg bg-sea-50 px-3 py-2 text-sm text-sea-900" aria-live="polite"></p>
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="label" for="guests">Guests</label>

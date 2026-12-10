@@ -30,11 +30,21 @@
           <div class="grid grid-cols-2 gap-3">
             <div><label class="label" for="r-weekend">Weekend surcharge (%)</label><input class="input" type="number" min="0" max="200" id="r-weekend" name="weekendPercent"></div>
             <div><label class="label" for="r-holiday">Holiday surcharge (%)</label><input class="input" type="number" min="0" max="200" id="r-holiday" name="holidayPercent"></div>
-            <div><label class="label" for="r-feeday">Entrance fee, day use (₱ per guest)</label><input class="input" type="number" min="0" max="1000" id="r-feeday" name="feeDay"></div>
+            <div><label class="label" for="r-feeday">Entrance fee, day tour (₱ per guest)</label><input class="input" type="number" min="0" max="1000" id="r-feeday" name="feeDay"></div>
             <div><label class="label" for="r-feenight">Entrance fee, overnight (₱ per guest)</label><input class="input" type="number" min="0" max="1000" id="r-feenight" name="feeOvernight"></div>
           </div>
-          <p class="text-xs text-slate-500">Weekend: Fri and Sat nights, or Sat and Sun for day use. Holidays: Philippine public holidays (from the Nager.Date API).</p>
+          <p class="text-xs text-slate-500">Weekend: Fri and Sat nights, or Sat and Sun for day tour. Holidays: Philippine public holidays (from the Nager.Date API).</p>
           <div id="rates-example" class="rounded-lg bg-sand-50 p-3 text-sm"></div>
+          <fieldset class="border-t border-sand-200 pt-4">
+            <legend class="font-semibold">Cancellation refund policy</legend>
+            <p class="text-xs text-slate-500">Share of what the guest already paid that is given back. The front desk can still change the amount for a special case.</p>
+            <div class="mt-3 grid grid-cols-[auto_4.5rem_auto_4.5rem_auto] items-center gap-2 text-sm">
+              <span>If</span><input class="input py-1.5" type="number" min="1" max="90" name="earlyDays" aria-label="Days before check-in for the first step"><span>or more days before:</span><input class="input py-1.5" type="number" min="0" max="100" name="earlyPercent" aria-label="First refund percent"><span>% back</span>
+              <span>If</span><input class="input py-1.5" type="number" min="0" max="89" name="midDays" aria-label="Days before check-in for the second step"><span>or more days before:</span><input class="input py-1.5" type="number" min="0" max="100" name="midPercent" aria-label="Second refund percent"><span>% back</span>
+              <span class="col-span-3">Closer to check-in than that:</span><input class="input py-1.5" type="number" min="0" max="100" name="latePercent" aria-label="Last-minute refund percent"><span>% back</span>
+            </div>
+            <p id="refund-example" class="mt-3 rounded-lg bg-sand-50 p-3 text-sm"></p>
+          </fieldset>
         </div>
         <div class="card p-5">
           <div class="flex items-center justify-between"><h3 class="font-semibold">Seasons</h3><button type="button" class="btn-ghost btn-sm" id="add-season">+ Add season</button></div>

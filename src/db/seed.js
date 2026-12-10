@@ -25,7 +25,15 @@ const SAMPLE_PASSWORD = 'Password123';
 
 const SAMPLE_RATES = {
   settings: {
-    weekend_pct: 20, holiday_pct: 30, fee_day: 50, fee_overnight: 50,
+    weekend_pct: 20,
+    holiday_pct: 30,
+    fee_day: 50,
+    fee_overnight: 50,
+    refund_early_days: 7,
+    refund_early_pct: 100,
+    refund_mid_days: 3,
+    refund_mid_pct: 50,
+    refund_late_pct: 0,
   },
   seasons: [
     { name: 'Summer peak', startMd: '03-15', endMd: '05-31', percent: 15 },
@@ -178,7 +186,8 @@ async function seed({ reset = true } = {}) {
       const isFeatured = cottage.code === 'KPM-01' || cottage.code === 'SPM-01';
       if (isFeatured) cursor = addDays(today, -6);
       while (cursor < addDays(today, 30)) {
-        const stayType = cottage.type === 'pavilion' || rand() < 0.35 ? 'day' : 'overnight';
+        // Rooms are overnight only; about a third of nipa-hut bookings are day tours.
+        const stayType = cottage.type !== 'room' && rand() < 0.35 ? 'day' : 'overnight';
         const length = stayType === 'day' ? 1 : 1 + Math.floor(rand() * 3);
         let checkIn = cursor;
         // Featured cottages get a confirmed arrival today for the check-in demo.

@@ -10,7 +10,7 @@ const row = (label, value, strong = false) => `<div class="flex justify-between 
 const when = (utc) => new Date(`${String(utc).replace(' ', 'T')}Z`).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' });
 
 function render({ booking: b, payments, qr, issuedAt }) {
-  const nights = b.stayType === 'overnight' ? `${b.length} night${b.length > 1 ? 's' : ''}` : 'Day use';
+  const nights = b.stayType === 'overnight' ? `${b.length} night${b.length > 1 ? 's' : ''}` : 'Day tour';
   box.innerHTML = `
     <header class="flex flex-wrap items-start justify-between gap-4 border-b border-dashed border-slate-300 pb-5">
       <div>
@@ -56,7 +56,7 @@ function render({ booking: b, payments, qr, issuedAt }) {
 
     <footer class="border-t border-dashed border-slate-300 pt-4 text-xs text-slate-500">
       ${qr ? `<p>Check-in code: <span class="font-mono">${escapeHtml(qr.code)}</span></p>` : ''}
-      <p>Issued ${new Date(issuedAt).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' })}. Day use 8 AM – 5 PM · Overnight check-in 2 PM, check-out 12 noon.</p>
+      <p>Issued ${new Date(issuedAt).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' })}. Day tour (nipa huts) 8 AM – 5 PM · Overnight 2 PM to 12 noon the next day.</p>
     </footer>`;
   document.title = `Receipt ${b.ref} · KuboStay`;
 }

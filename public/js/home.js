@@ -36,6 +36,16 @@ function syncCheckout() {
   document.getElementById('checkout-wrap').classList.toggle('opacity-50', day);
   if (day || form.checkOut.value <= form.checkIn.value) form.checkOut.value = addDays(form.checkIn.value, 1);
   form.checkOut.min = addDays(form.checkIn.value, 1);
+  // Spell out the real dates and times, so "12 NN" is clearly the next day.
+  const long = { weekday: 'short', month: 'short', day: 'numeric' };
+  const box = document.getElementById('stay-summary');
+  if (!form.checkIn.value) { box.textContent = ''; return; }
+  if (day) {
+    box.innerHTML = `<b>Day tour:</b> ${formatDate(form.checkIn.value, long)}, 8 AM to 5 PM. Nipa huts only (rooms are overnight).`;
+  } else {
+    const n = Math.max(1, Math.round((new Date(form.checkOut.value) - new Date(form.checkIn.value)) / 86400000));
+    box.innerHTML = `<b>Check in</b> ${formatDate(form.checkIn.value, long)}, 2 PM → <b>check out</b> ${formatDate(form.checkOut.value, long)}, 12 noon · ${n} night${n > 1 ? 's' : ''}`;
+  }
 }
 form.addEventListener('change', (e) => {
   syncCheckout();
@@ -95,7 +105,7 @@ function cardHtml(g) {
   const free = g.units.filter((u) => u.available);
   const sample = free[0] || g.first;
   const quote = sample.quote;
-  const unit = lastSearch ? (lastSearch.stayType === 'day' ? 'day use' : `${quote.length} night${quote.length > 1 ? 's' : ''}`) : '';
+  const unit = lastSearch ? (lastSearch.stayType === 'day' ? 'day tour' : `${quote.length} night${quote.length > 1 ? 's' : ''}`) : '';
   const surcharge = quote && quote.lines.some((l) => l.rule !== 'Regular rate');
   if (lastSearch && free.length && !free.some((u) => u.id === chosenUnit.get(g.category))) chosenUnit.set(g.category, free[0].id);
   const chosen = g.units.find((u) => u.id === chosenUnit.get(g.category));
@@ -134,7 +144,9 @@ function cardHtml(g) {
           ${surcharge ? `<details class="mt-1 text-xs text-slate-600"><summary class="cursor-pointer text-coral-600">Includes weekend/holiday rates</summary>
             <ul class="mt-1 space-y-0.5">${quote.lines.map((l) => `<li class="flex justify-between"><span>${formatDate(l.date, { weekday: 'short', month: 'short', day: 'numeric' })} · ${escapeHtml(l.rule)}</span><span>${peso(l.amount)}</span></li>`).join('')}</ul></details>` : ''}
         </div>`
-        : `<div class="mt-3 flex justify-between rounded-lg bg-sand-50 p-3 text-sm"><span>Day use <b>${peso(sample.dayRate)}</b></span><span>Overnight <b>${peso(sample.overnightRate)}</b></span></div>`}
+        : `<div class="mt-3 flex justify-between rounded-lg bg-sand-50 p-3 text-sm">${g.type === 'room'
+          ? `<span>Overnight only</span><span><b>${peso(sample.overnightRate)}</b> a night</span>`
+          : `<span>Day tour <b>${peso(sample.dayRate)}</b></span><span>Overnight <b>${peso(sample.overnightRate)}</b></span>`}</div>`}
       ${tooSmall ? '' : unitChips(g)}
       ${lastSearch ? (chosen
         ? `<button class="btn-primary mt-4" data-book="${chosen.id}">Book ${escapeHtml(g.category)} No. ${chosen.unitNo}</button>`
@@ -185,7 +197,9 @@ function starsLine(r) {
 function render() {
   const budget = Number(form.budget.value) || Infinity;
   const onlyFree = form.onlyFree.checked && lastSearch;
-  let groups = groupByCategory(items.filter((c) => !typeFilter || c.type === typeFilter));
+  // Rooms are overnight only, so a day-tour search shows nipa huts only.
+  const dayTour = lastSearch?.stayType === 'day';
+  let groups = groupByCategory(items.filter((c) => (!typeFilter || c.type === typeFilter) && !(dayTour && c.type === 'room')));
   const all = groups.length;
   groups = groups.filter((g) => rateOf(g) <= budget && (!onlyFree || canBook(g)));
   const sorters = {
@@ -200,7 +214,8 @@ function render() {
   results.innerHTML = (groups.length
     ? groups.map(cardHtml).join('')
     : '<p class="col-span-full rounded-xl bg-white p-6 text-center text-slate-600">Nothing matches your choices. Try a higher budget or another type.</p>')
-    + (hidden && groups.length ? `<p class="col-span-full text-center text-sm text-slate-500">${hidden} type${hidden > 1 ? 's' : ''} hidden by your budget or filters.</p>` : '');
+    + (hidden && groups.length ? `<p class="col-span-full text-center text-sm text-slate-500">${hidden} type${hidden > 1 ? 's' : ''} hidden by your budget or filters.</p>` : '')
+    + (dayTour ? '<p class="col-span-full text-center text-sm text-slate-500">Rooms are for overnight stays only (2 PM to 12 noon the next day). Choose Overnight to see them.</p>' : '');
   useFallbackImages(results);
 }
 
@@ -265,7 +280,7 @@ form.addEventListener('submit', async (e) => {
       lastSearch = search;
       items = data.cottages;
       const free = items.filter((c) => c.available).length;
-      title.textContent = `${free} of ${items.length} units free · ${formatDate(search.checkIn)}${search.stayType === 'overnight' ? ` to ${formatDate(search.checkOut)}` : ' (day use)'}`;
+      title.textContent = `${free} of ${items.length} units free · ${formatDate(search.checkIn)}${search.stayType === 'overnight' ? ` to ${formatDate(search.checkOut)}` : ' (day tour)'}`;
       render();
       loadDateInfo(search);
       title.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -304,7 +319,9 @@ results.addEventListener('click', (e) => {
   document.getElementById('book-summary').innerHTML = `
     ${cottageImage(selected, 'rounded-xl max-h-40')}
     <p class="text-base font-semibold">${escapeHtml(selected.name)}</p>
-    <p>${formatDate(q.checkIn)}${q.stayType === 'overnight' ? ` → ${formatDate(q.checkOut)} (${q.length} night${q.length > 1 ? 's' : ''})` : ' · day use'} · ${lastSearch.guests} guest(s)</p>
+    <p>${q.stayType === 'overnight'
+    ? `<b>Check in</b> ${formatDate(q.checkIn, { weekday: 'short', month: 'short', day: 'numeric' })}, 2 PM → <b>check out</b> ${formatDate(q.checkOut, { weekday: 'short', month: 'short', day: 'numeric' })}, 12 noon (${q.length} night${q.length > 1 ? 's' : ''})`
+    : `<b>Day tour</b> ${formatDate(q.checkIn, { weekday: 'short', month: 'short', day: 'numeric' })}, 8 AM to 5 PM`} · ${lastSearch.guests} guest(s)</p>
     <div id="book-totals" class="rounded-lg bg-sand-50 p-3"></div>`;
   addonQty.clear();
   renderAddons();
@@ -349,7 +366,7 @@ function updateTotals() {
   const total = q.total + extras;
   const down = Math.ceil(total * 0.3);
   document.getElementById('book-totals').innerHTML = `
-    <div class="flex justify-between"><span>${escapeHtml(selected.category || selected.name)} · ${q.stayType === 'day' ? 'day use' : `${q.length} night${q.length > 1 ? 's' : ''}`}</span><span>${peso(q.unitTotal ?? q.total)}</span></div>
+    <div class="flex justify-between"><span>${escapeHtml(selected.category || selected.name)} · ${q.stayType === 'day' ? 'day tour' : `${q.length} night${q.length > 1 ? 's' : ''}`}</span><span>${peso(q.unitTotal ?? q.total)}</span></div>
     ${q.entranceFee ? `<div class="flex justify-between"><span>Entrance fee ${q.guests} × ${peso(q.feePerGuest)}</span><span>${peso(q.entranceFee)}</span></div>` : ''}
     ${extras ? `<div class="flex justify-between"><span>Extras</span><span>${peso(extras)}</span></div>` : ''}
     <div class="mt-1 flex justify-between border-t border-sand-200 pt-1"><span class="font-semibold">Total</span><b>${peso(total)}</b></div>

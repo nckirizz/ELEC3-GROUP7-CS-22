@@ -210,7 +210,7 @@ function renderDetail(b, payments) {
     </div>
     <dl class="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
       <div><dt class="text-slate-500">Unit</dt><dd class="font-medium">${escapeHtml(b.cottageCategory)} No. ${b.cottageUnitNo}</dd></div>
-      <div><dt class="text-slate-500">Dates</dt><dd class="font-medium">${formatDate(b.checkIn)}${b.stayType === 'overnight' ? ` → ${formatDate(b.checkOut)}` : ' (day use)'}</dd></div>
+      <div><dt class="text-slate-500">Dates</dt><dd class="font-medium">${formatDate(b.checkIn)}${b.stayType === 'overnight' ? ` → ${formatDate(b.checkOut)}` : ' (day tour)'}</dd></div>
       <div><dt class="text-slate-500">Guests</dt><dd class="font-medium">${b.guests}</dd></div>
       <div><dt class="text-slate-500">Total</dt><dd class="font-medium">${peso(b.totalAmount)}</dd></div>
       <div><dt class="text-slate-500">Paid</dt><dd class="font-medium">${peso(b.amountPaid)}</dd></div>

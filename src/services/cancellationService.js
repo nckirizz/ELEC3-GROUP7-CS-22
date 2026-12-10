@@ -1,28 +1,35 @@
 // Cancellation and refund requests.
 // A guest whose booking already has payments asks to cancel; the front desk
-// approves (with a refund) or declines. The resort policy suggests the refund:
+// approves (with a refund) or declines. The refund policy is set by the owner
+// under Cottages -> Rates and seasons, for example:
 //   7 or more days before check-in -> 100% of what was paid
 //   3 to 6 days before             -> 50%
-//   less than 3 days               -> no refund
+//   less than 3 days               -> 0%
 import { getDb } from '../db/index.js';
 import { Booking } from '../models/Booking.js';
 import { getBookingRow, getBookingById } from './bookingService.js';
 import { DESK_METHODS } from './paymentService.js';
+import { currentRefundPolicy } from './rateService.js';
 import { optionalString, requireOneOf } from '../utils/validate.js';
 import { diffDays, todayInManila } from '../utils/dates.js';
 import {
   ConflictError, ForbiddenError, NotFoundError, ValidationError,
 } from '../utils/errors.js';
 
-const POLICY = [
-  { minDays: 7, percent: 100, label: '7 or more days before check-in: full refund' },
-  { minDays: 3, percent: 50, label: '3 to 6 days before check-in: 50% refund' },
-  { minDays: -Infinity, percent: 0, label: 'Less than 3 days before check-in: no refund' },
-];
+const refundWords = (pct) => (pct === 100 ? 'full refund' : pct === 0 ? 'no refund' : `${pct}% refund`);
 
-function policyFor(row, today = todayInManila()) {
+/** The policy as steps, from the earliest cancellation to the latest. */
+function policySteps(rp = currentRefundPolicy()) {
+  return [
+    { minDays: rp.earlyDays, percent: rp.earlyPercent, label: `${rp.earlyDays} or more days before check-in: ${refundWords(rp.earlyPercent)}` },
+    { minDays: rp.midDays, percent: rp.midPercent, label: `${rp.midDays} to ${rp.earlyDays - 1} days before check-in: ${refundWords(rp.midPercent)}` },
+    { minDays: -Infinity, percent: rp.latePercent, label: `Less than ${rp.midDays} day${rp.midDays === 1 ? '' : 's'} before check-in: ${refundWords(rp.latePercent)}` },
+  ].filter((step, i) => i !== 1 || rp.midDays < rp.earlyDays);
+}
+
+function policyFor(row, today = todayInManila(), steps = policySteps()) {
   const daysBefore = diffDays(today, row.check_in);
-  const rule = POLICY.find((p) => daysBefore >= p.minDays);
+  const rule = steps.find((p) => daysBefore >= p.minDays);
   return {
     daysBefore, percent: rule.percent, label: rule.label, paid: row.amount_paid, refund: Math.floor((row.amount_paid * rule.percent) / 100),
   };
@@ -68,7 +75,8 @@ function cancellationFor(actor, bookingId) {
   const row = getBookingRow(bookingId);
   if (actor.role === 'guest' && row.guest_id !== actor.id) throw new ForbiddenError();
   const r = getDb().prepare(`${REQUEST_SELECT} WHERE cr.booking_id = ? ORDER BY cr.id DESC LIMIT 1`).get(bookingId);
-  return { request: r ? requestJson(r) : null, policy: policyFor(row), rules: POLICY.map((p) => p.label) };
+  const steps = policySteps();
+  return { request: r ? requestJson(r) : null, policy: policyFor(row, todayInManila(), steps), rules: steps.map((p) => p.label) };
 }
 
 function requestCancellation(actor, bookingId, body = {}) {
@@ -130,5 +138,5 @@ function declineRequest(actor, id, body = {}) {
 }
 
 export {
-  POLICY, policyFor, cancellationFor, requestCancellation, pendingRequests, approveRequest, declineRequest,
+  policySteps, policyFor, cancellationFor, requestCancellation, pendingRequests, approveRequest, declineRequest,
 };

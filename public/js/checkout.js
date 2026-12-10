@@ -20,7 +20,7 @@ function summary(booking, payment) {
     <div class="rounded-xl bg-sand-50 p-4 text-sm">
       <div class="flex justify-between"><span class="text-slate-500">Booking</span><b class="font-mono">${escapeHtml(booking.ref)}</b></div>
       <div class="mt-1 flex justify-between"><span class="text-slate-500">Unit</span><b>${escapeHtml(booking.cottageCategory)} No. ${booking.cottageUnitNo}</b></div>
-      <div class="mt-1 flex justify-between"><span class="text-slate-500">Stay</span><b>${formatDate(booking.checkIn, { month: 'short', day: 'numeric' })}${booking.stayType === 'overnight' ? ` – ${formatDate(booking.checkOut, { month: 'short', day: 'numeric' })}` : ' · day use'}</b></div>
+      <div class="mt-1 flex justify-between"><span class="text-slate-500">Stay</span><b>${formatDate(booking.checkIn, { month: 'short', day: 'numeric' })}${booking.stayType === 'overnight' ? ` – ${formatDate(booking.checkOut, { month: 'short', day: 'numeric' })}` : ' · day tour'}</b></div>
       <div class="mt-1 flex justify-between"><span class="text-slate-500">For</span><b>${payment.kind === 'down_payment' && payment.amount < booking.balance ? '30% down payment' : 'Full balance'}</b></div>
     </div>`;
 }
