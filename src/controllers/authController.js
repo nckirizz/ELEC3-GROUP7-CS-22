@@ -1,0 +1,34 @@
+// Request handling for sign-up, login and logout.
+import * as auth from '../services/authService.js';
+import { COOKIE_NAME } from '../middleware/auth.js';
+
+function setLoginCookie(res, user) {
+  res.cookie(COOKIE_NAME, auth.signToken(user), {
+    httpOnly: true, // JavaScript in the browser cannot read it
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    maxAge: 8 * 60 * 60 * 1000,
+  });
+}
+
+export async function register(req, res) {
+  const user = await auth.createUser(req.body || {}, 'guest');
+  setLoginCookie(res, user);
+  res.status(201).json({ user });
+}
+
+export async function login(req, res) {
+  const user = await auth.login(req.body || {});
+  setLoginCookie(res, user);
+  res.json({ user });
+}
+
+export function logout(req, res) {
+  res.clearCookie(COOKIE_NAME);
+  res.status(204).end();
+}
+
+/** Returns { user: null } for visitors who are not logged in (not an error). */
+export function me(req, res) {
+  res.json({ user: req.user || null });
+}
