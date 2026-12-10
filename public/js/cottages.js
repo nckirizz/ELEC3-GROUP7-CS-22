@@ -119,7 +119,18 @@ function seasonRow(x = { name: '', startMd: '', endMd: '', percent: 10 }) {
   seasonRows.append(div);
 }
 
+function refundExample() {
+  const f = ratesForm;
+  const paid = 1080;
+  const pct = (n) => Number(n) || 0;
+  document.getElementById('refund-example').innerHTML = `<b>Example:</b> a guest paid the ₱1,080 down payment.
+    Cancels ${f.earlyDays.value}+ days before: gets <b>${peso(Math.floor(paid * pct(f.earlyPercent.value) / 100))}</b> back ·
+    ${f.midDays.value}–${Math.max(Number(f.earlyDays.value) - 1, 0)} days before: <b>${peso(Math.floor(paid * pct(f.midPercent.value) / 100))}</b> ·
+    later: <b>${peso(Math.floor(paid * pct(f.latePercent.value) / 100))}</b>. The resort keeps the rest.`;
+}
+
 function example() {
+  refundExample();
   const w = Number(ratesForm.weekendPercent.value) || 0;
   const fee = Number(ratesForm.feeOvernight.value) || 0;
   const weekend = Math.round(1800 * (1 + w / 100));
@@ -135,6 +146,7 @@ async function loadRates() {
   ratesForm.feeOvernight.value = r.entranceFee.overnight;
   seasonRows.innerHTML = '';
   r.seasons.forEach(seasonRow);
+  for (const [k, v] of Object.entries(r.refundPolicy)) ratesForm[k].value = v;
   example();
 }
 
@@ -154,6 +166,7 @@ ratesForm.addEventListener('submit', async (e) => {
           holidayPercent: Number(ratesForm.holidayPercent.value),
           entranceFee: { day: Number(ratesForm.feeDay.value), overnight: Number(ratesForm.feeOvernight.value) },
           seasons,
+          refundPolicy: Object.fromEntries(['earlyDays', 'earlyPercent', 'midDays', 'midPercent', 'latePercent'].map((k) => [k, Number(ratesForm[k].value)])),
         },
       });
       toast('Rates saved. New bookings use them from now on.');
