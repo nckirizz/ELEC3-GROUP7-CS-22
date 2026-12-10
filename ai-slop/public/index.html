@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Beach Resort</title>
+<style>
+body { margin:0; font-family: Arial; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color:white; min-height:100vh; }
+.hero { text-align:center; padding:80px 20px; }
+.hero h1 { font-size:64px; margin:0; }
+.hero p { font-size:22px; opacity:.8; }
+.container { width:1100px; margin:0 auto; display:flex; gap:30px; }
+.card { background: rgba(255,255,255,.15); border-radius:20px; padding:30px; flex:1; }
+input, select { width:100%; padding:12px; margin:8px 0; border:none; border-radius:10px; background:rgba(255,255,255,.25); color:white; }
+button { background: linear-gradient(90deg,#f093fb,#f5576c); border:none; padding:15px 40px; color:white; border-radius:30px; font-size:18px; cursor:pointer; }
+.stat { font-size:48px; font-weight:bold; }
+.features { display:flex; gap:20px; width:1100px; margin:40px auto; }
+.feature { flex:1; text-align:center; background:rgba(255,255,255,.1); padding:30px; border-radius:20px; }
+</style>
+</head>
+<body>
+<div class="hero">
+  <h1>🌴 Welcome to Paradise 🌴</h1>
+  <p>Experience the ultimate beach getaway with luxury cottages</p>
+  <button>Book Now</button>
+</div>
+<div class="container">
+  <div class="card">
+    <h2>Book Your Cottage</h2>
+    <input id="name" placeholder="Your Name">
+    <select id="cottage"></select>
+    <input id="checkIn" type="date">
+    <input id="checkOut" type="date">
+    <input id="guests" placeholder="Guests">
+    <button onclick="book()">Book Now</button>
+  </div>
+  <div class="card">
+    <h2>Dashboard</h2>
+    <p>Total Bookings</p><div class="stat" id="total">0</div>
+    <p>Revenue</p><div class="stat" id="revenue">₱0</div>
+    <p>Occupancy</p><div class="stat">87%</div>
+    <div id="list"></div>
+  </div>
+</div>
+<div class="features">
+  <div class="feature">🏖️<h3>Beautiful Beach</h3><p>Lorem ipsum dolor sit amet</p></div>
+  <div class="feature">🍹<h3>Amazing Food</h3><p>Lorem ipsum dolor sit amet</p></div>
+  <div class="feature">⭐<h3>5 Star Service</h3><p>Lorem ipsum dolor sit amet</p></div>
+</div>
+<script>
+fetch('/api/cottages').then(r=>r.json()).then(c=>{document.getElementById('cottage').innerHTML=c.map(x=>'<option value="'+x.id+'">'+x.name+'</option>').join('')});
+function load(){fetch('/api/bookings').then(r=>r.json()).then(b=>{document.getElementById('total').innerText=b.length;document.getElementById('revenue').innerText='₱'+b.reduce((a,x)=>a+x.total,0);document.getElementById('list').innerHTML=b.map(x=>'<p>'+x.name+' - '+x.checkIn+'</p>').join('')})}
+function book(){fetch('/api/bookings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:document.getElementById('name').value,cottageId:document.getElementById('cottage').value,checkIn:document.getElementById('checkIn').value,checkOut:document.getElementById('checkOut').value,guests:document.getElementById('guests').value})}).then(()=>{alert('Booked!');load()})}
+load();
+</script>
+</body>
+</html>
