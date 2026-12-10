@@ -1,5 +1,5 @@
 import {
-  api, requireUser, renderNav, peso, formatDate, statusBadge, escapeHtml, toast, withBusy, showFormError, clearFormError, todayManila, addDays, formData,
+  api, requireUser, renderNav, peso, formatDate, statusBadge, escapeHtml, toast, withBusy, showFormError, clearFormError, todayManila, addDays, formData, cottageOptions,
 } from './common.js';
 
 const today = todayManila();
@@ -143,7 +143,7 @@ function renderDetail(b, payments) {
     </div>
 
     <form id="edit-booking" class="mt-4 hidden grid gap-3 rounded-xl border border-sand-200 p-4 sm:grid-cols-2" novalidate>
-      <div><label class="label" for="eb-cottage">Cottage</label><select class="input" id="eb-cottage" name="cottageId">${cottages.map((c) => `<option value="${c.id}" ${c.id === b.cottageId ? 'selected' : ''}>${escapeHtml(c.name)} (${c.capacity} pax)</option>`).join('')}</select></div>
+      <div><label class="label" for="eb-cottage">Cottage</label><select class="input" id="eb-cottage" name="cottageId">${cottageOptions(cottages, b.cottageId)}</select></div>
       <div><label class="label" for="eb-guests">Guests</label><input class="input" type="number" min="1" id="eb-guests" name="guests" value="${b.guests}"></div>
       <div><label class="label" for="eb-in">Check-in</label><input class="input" type="date" id="eb-in" name="checkIn" value="${b.checkIn}"></div>
       <div><label class="label" for="eb-out">Check-out</label><input class="input" type="date" id="eb-out" name="checkOut" value="${b.checkOut}" ${b.stayType === 'day' ? 'disabled' : ''}></div>
@@ -309,7 +309,7 @@ newForm.addEventListener('submit', async (e) => {
   await requireUser(['owner', 'staff']);
   renderNav();
   cottages = (await api('/cottages')).cottages;
-  newForm.cottageId.innerHTML = cottages.map((c) => `<option value="${c.id}">${escapeHtml(c.name)} · ${c.capacity} pax · ${peso(c.dayRate)}/${peso(c.overnightRate)}</option>`).join('');
+  newForm.cottageId.innerHTML = cottageOptions(cottages, null, (c) => `No. ${c.unitNo} · ${c.capacity} pax · ${peso(c.dayRate)}/${peso(c.overnightRate)}`);
   updateQuote();
   loadToday();
 })();

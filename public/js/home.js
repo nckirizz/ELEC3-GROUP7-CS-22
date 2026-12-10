@@ -1,5 +1,5 @@
 import {
-  api, renderNav, peso, formatDate, todayManila, addDays, escapeHtml, showFormError, clearFormError, withBusy, toast,
+  api, renderNav, peso, formatDate, todayManila, addDays, escapeHtml, showFormError, clearFormError, withBusy, toast, slug,
 } from './common.js';
 
 const form = document.getElementById('search-form');
@@ -10,6 +10,7 @@ const dialog = document.getElementById('book-dialog');
 const bookForm = document.getElementById('book-form');
 
 const TYPE_LABEL = { cottage: 'Nipa hut', room: 'Room', pavilion: 'Pavilion' };
+// Each card is a cottage TYPE (e.g. Kubo Pamilya) with its numbered units.
 let user = null;
 let lastSearch = null; // { stayType, checkIn, checkOut, guests }
 let items = [];
@@ -35,42 +36,115 @@ function syncCheckout() {
 form.addEventListener('change', syncCheckout);
 syncCheckout();
 
-function cardHtml(c) {
-  const quote = c.quote;
+/** Groups units by category: "Kubo Pamilya" -> its 10 numbered huts. */
+function groupByCategory(list) {
+  const groups = new Map();
+  for (const unit of list) {
+    const key = unit.category || unit.name;
+    if (!groups.has(key)) groups.set(key, { category: key, type: unit.type, capacity: unit.capacity, description: unit.description, first: unit, units: [] });
+    groups.get(key).units.push(unit);
+  }
+  for (const g of groups.values()) g.units.sort((a, b) => (a.unitNo || 0) - (b.unitNo || 0));
+  return [...groups.values()];
+}
+
+const chosenUnit = new Map(); // category -> unit id the guest tapped
+
+function unitChips(g) {
+  if (!lastSearch) {
+    return `<div class="mt-3 flex flex-wrap gap-1.5" aria-label="Units">${g.units.map((u) => `<span class="rounded-md border border-sand-200 bg-sand-50 px-2 py-1 text-xs text-slate-600">No. ${u.unitNo}</span>`).join('')}</div>
+      <p class="mt-2 text-xs text-slate-500">Pick your dates to see which ones are free.</p>`;
+  }
+  const chosen = chosenUnit.get(g.category);
+  return `<div class="mt-3" role="group" aria-label="Choose a unit of ${escapeHtml(g.category)}">
+    <p class="mb-1.5 text-xs font-medium text-slate-600">Choose a unit:</p>
+    <div class="flex flex-wrap gap-1.5">${g.units.map((u) => {
+      if (!u.available) {
+        return `<button type="button" disabled title="${escapeHtml(u.reason || 'Booked')}" class="cursor-not-allowed rounded-md border border-slate-200 bg-slate-100 px-2 py-1 text-xs text-slate-400 line-through">No. ${u.unitNo}</button>`;
+      }
+      const on = u.id === chosen;
+      return `<button type="button" data-unit="${u.id}" data-category="${escapeHtml(g.category)}" aria-pressed="${on}"
+        class="rounded-md border px-2 py-1 text-xs font-semibold ${on ? 'border-sea-700 bg-sea-700 text-white' : 'border-sea-300 bg-sea-50 text-sea-800 hover:bg-sea-100'}">No. ${u.unitNo}</button>`;
+    }).join('')}</div>
+    <p class="mt-1.5 flex gap-3 text-[11px] text-slate-500"><span><span class="mr-1 inline-block h-2 w-2 rounded-sm bg-sea-300"></span>Free</span><span><span class="mr-1 inline-block h-2 w-2 rounded-sm bg-slate-300"></span>Booked</span></p>
+  </div>`;
+}
+
+function cardHtml(g) {
+  const free = g.units.filter((u) => u.available);
+  const sample = free[0] || g.first;
+  const quote = sample.quote;
   const unit = lastSearch ? (lastSearch.stayType === 'day' ? 'day use' : `${quote.length} night${quote.length > 1 ? 's' : ''}`) : '';
   const surcharge = quote && quote.lines.some((l) => l.rule !== 'Regular rate');
+  if (lastSearch && free.length && !free.some((u) => u.id === chosenUnit.get(g.category))) chosenUnit.set(g.category, free[0].id);
+  const chosen = g.units.find((u) => u.id === chosenUnit.get(g.category));
+  const tooSmall = lastSearch && g.capacity < Number(lastSearch.guests);
+  let badge = `<span class="badge bg-sand-100 text-slate-700">${g.units.length} unit${g.units.length > 1 ? 's' : ''}</span>`;
+  if (lastSearch) {
+    badge = free.length
+      ? `<span class="badge bg-sea-100 text-sea-800">${free.length} of ${g.units.length} free</span>`
+      : `<span class="badge bg-slate-200 text-slate-700">${tooSmall ? 'Too small' : 'Fully booked'}</span>`;
+  }
   return `
-    <article class="card flex flex-col p-5 ${c.available === false ? 'opacity-70' : ''}">
+    <article class="card flex flex-col overflow-hidden ${lastSearch && !free.length ? 'opacity-70' : ''}">
+      ${cottageImage(g)}
+      <div class="flex flex-1 flex-col p-5">
       <div class="flex items-start justify-between gap-3">
         <div>
-          <p class="text-xs font-semibold uppercase tracking-wide text-sea-600">${TYPE_LABEL[c.type]} · ${escapeHtml(c.code)}</p>
-          <h3 class="mt-1 text-lg font-semibold">${escapeHtml(c.name)}</h3>
+          <p class="text-xs font-semibold uppercase tracking-wide text-sea-600">${TYPE_LABEL[g.type]} · up to ${g.capacity} guests</p>
+          <h3 class="mt-1 text-lg font-semibold">${escapeHtml(g.category)}</h3>
         </div>
-        ${c.available === undefined ? '' : c.available
-          ? '<span class="badge bg-sea-100 text-sea-800">Available</span>'
-          : '<span class="badge bg-slate-200 text-slate-700">Not available</span>'}
+        ${badge}
       </div>
-      <p class="mt-2 flex-1 text-sm text-slate-600">${escapeHtml(c.description || '')}</p>
-      <p class="mt-3 text-sm text-slate-600">Up to <b>${c.capacity}</b> guests</p>
+      <p class="mt-2 flex-1 text-sm text-slate-600">${escapeHtml(g.description || '')}</p>
       ${quote ? `
         <div class="mt-3 rounded-lg bg-sand-50 p-3 text-sm">
           <div class="flex justify-between"><span>${unit}</span><b class="text-base text-sea-900">${peso(quote.total)}</b></div>
           <div class="flex justify-between text-slate-600"><span>30% down payment</span><span>${peso(quote.downPayment)}</span></div>
           ${surcharge ? `<details class="mt-1 text-xs text-slate-600"><summary class="cursor-pointer text-coral-600">Includes weekend/holiday rates</summary>
             <ul class="mt-1 space-y-0.5">${quote.lines.map((l) => `<li class="flex justify-between"><span>${formatDate(l.date, { weekday: 'short', month: 'short', day: 'numeric' })} · ${escapeHtml(l.rule)}</span><span>${peso(l.amount)}</span></li>`).join('')}</ul></details>` : ''}
-        </div>
-        ${c.available ? `<button class="btn-primary mt-4" data-book="${c.id}">Book ${escapeHtml(c.name)}</button>`
-          : `<p class="mt-4 text-sm font-medium text-slate-600">${escapeHtml(c.reason || '')}</p>`}`
-        : `<div class="mt-3 flex justify-between rounded-lg bg-sand-50 p-3 text-sm"><span>Day use <b>${peso(c.dayRate)}</b></span><span>Overnight <b>${peso(c.overnightRate)}</b></span></div>`}
+        </div>`
+        : `<div class="mt-3 flex justify-between rounded-lg bg-sand-50 p-3 text-sm"><span>Day use <b>${peso(sample.dayRate)}</b></span><span>Overnight <b>${peso(sample.overnightRate)}</b></span></div>`}
+      ${unitChips(g)}
+      ${lastSearch ? (chosen
+        ? `<button class="btn-primary mt-4" data-book="${chosen.id}">Book ${escapeHtml(g.category)} No. ${chosen.unitNo}</button>`
+        : `<p class="mt-4 text-sm font-medium text-slate-600">${tooSmall ? `Fits up to ${g.capacity} guests` : 'All units are booked for these dates'}</p>`) : ''}
+      </div>
     </article>`;
 }
 
+/**
+ * Picture for a cottage type. Order tried: a real photo (kubo-pamilya.jpg),
+ * then the drawn illustration (kubo-pamilya.svg), then a drawing for its type.
+ */
+function cottageImage(c, extraClass = '') {
+  const category = c.category || c.name;
+  const name = slug(category);
+  const alt = `${category}, a ${TYPE_LABEL[c.type].toLowerCase()} by the beach for up to ${c.capacity} guests`;
+  const fallbacks = [`/img/cottages/${name}.svg`, `/img/cottages/default-${c.type}.svg`].join(' ');
+  return `<img src="/img/cottages/${name}.jpg" data-fallbacks="${fallbacks}"
+    alt="${escapeHtml(alt)}" width="400" height="260" loading="lazy" class="aspect-[400/260] w-full bg-sea-100 object-cover ${extraClass}">`;
+}
+
+/** When a picture is missing, try the next one in data-fallbacks. */
+function useFallbackImages(container) {
+  container.querySelectorAll('img[data-fallbacks]').forEach((img) => {
+    img.addEventListener('error', () => {
+      const [next, ...rest] = img.dataset.fallbacks.split(' ').filter(Boolean);
+      if (!next) return;
+      img.dataset.fallbacks = rest.join(' ');
+      img.src = next;
+    });
+  });
+}
+
 function render() {
-  const list = items.filter((c) => !typeFilter || c.type === typeFilter);
-  if (lastSearch) list.sort((a, b) => Number(b.available) - Number(a.available));
-  results.innerHTML = list.length
-    ? list.map(cardHtml).join('')
+  const groups = groupByCategory(items.filter((c) => !typeFilter || c.type === typeFilter));
+  if (lastSearch) groups.sort((a, b) => Number(b.units.some((u) => u.available)) - Number(a.units.some((u) => u.available)));
+  results.innerHTML = groups.length
+    ? groups.map(cardHtml).join('')
     : '<p class="col-span-full rounded-xl bg-white p-6 text-center text-slate-600">Nothing matches this filter.</p>';
+  useFallbackImages(results);
 }
 
 function skeleton() {
@@ -134,7 +208,7 @@ form.addEventListener('submit', async (e) => {
       lastSearch = search;
       items = data.cottages;
       const free = items.filter((c) => c.available).length;
-      title.textContent = `${free} of ${items.length} available · ${formatDate(search.checkIn)}${search.stayType === 'overnight' ? ` to ${formatDate(search.checkOut)}` : ' (day use)'}`;
+      title.textContent = `${free} of ${items.length} units free · ${formatDate(search.checkIn)}${search.stayType === 'overnight' ? ` to ${formatDate(search.checkOut)}` : ' (day use)'}`;
       render();
       loadDateInfo(search);
       title.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -154,6 +228,13 @@ document.querySelectorAll('[data-type]').forEach((tab) => {
 });
 
 results.addEventListener('click', (e) => {
+  const chip = e.target.closest('[data-unit]');
+  if (chip) {
+    chosenUnit.set(chip.dataset.category, Number(chip.dataset.unit));
+    render();
+    results.querySelector(`[data-unit="${chip.dataset.unit}"]`)?.focus();
+    return;
+  }
   const btn = e.target.closest('[data-book]');
   if (!btn) return;
   if (!user) {
@@ -168,6 +249,7 @@ results.addEventListener('click', (e) => {
   selected = items.find((c) => String(c.id) === btn.dataset.book);
   const q = selected.quote;
   document.getElementById('book-summary').innerHTML = `
+    ${cottageImage(selected, 'rounded-xl')}
     <p class="text-base font-semibold">${escapeHtml(selected.name)}</p>
     <p>${formatDate(q.checkIn)}${q.stayType === 'overnight' ? ` → ${formatDate(q.checkOut)} (${q.length} night${q.length > 1 ? 's' : ''})` : ' · day use'} · ${lastSearch.guests} guest(s)</p>
     <div class="rounded-lg bg-sand-50 p-3">
@@ -176,6 +258,7 @@ results.addEventListener('click', (e) => {
     </div>
     <p class="text-xs text-slate-500">Your booking stays <b>pending</b> until the down payment is paid online or at the front desk. The balance is paid on check-in day.</p>`;
   clearFormError(bookForm);
+  useFallbackImages(document.getElementById('book-summary'));
   dialog.showModal();
 });
 

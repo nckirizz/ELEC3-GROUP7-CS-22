@@ -2,9 +2,9 @@
 
 Online cottage and room reservations for Lingayen beach resorts: live availability per date, no double bookings, weekend and holiday rates, down payment tracking, check-in and check-out, and occupancy and income reports.
 
-**Live URL:** `https://YOUR-SERVICE.onrender.com` *(replace after deploying)* · **Architecture page:** `/architecture` · **ELEC3 Case Study CS-22 · Group 7**
+**Live URL:** https://kubostay.onrender.com · **Architecture page:** `/architecture` · **ELEC3 Case Study CS-22 · Group 7**
 
-![Node](https://img.shields.io/badge/node-22%2B-2f928e) ![Express](https://img.shields.io/badge/express-5-1f5e5d) ![Tests](https://img.shields.io/badge/tests-110%20passing-1a7f4e)
+![Node](https://img.shields.io/badge/node-22%2B-2f928e) ![Express](https://img.shields.io/badge/express-5-1f5e5d) ![Tests](https://img.shields.io/badge/tests-114%20passing-1a7f4e)
 
 ---
 
@@ -13,7 +13,7 @@ Online cottage and room reservations for Lingayen beach resorts: live availabili
 **Problem.** Resorts along Lingayen beach take cottage bookings through chat messages. On weekends and holidays the same nipa hut gets promised to two families, down payments are tracked in notebooks, and the owner has no clear picture of occupancy or income.
 
 **Objectives**
-1. Show guests which cottages, rooms and pavilions are free on a chosen date, with the full price before they book.
+1. Show guests which nipa huts and rooms are free on a chosen date, with the full price before they book.
 2. Make double bookings impossible: the server checks every booking against existing ones inside a database transaction.
 3. Track the 30% down payment that confirms a booking, and the balance paid at check-in.
 4. Give the front desk one screen for today's arrivals, in-house guests and pending payments.
@@ -38,6 +38,7 @@ Online cottage and room reservations for Lingayen beach resorts: live availabili
 | **Reports**: occupancy per day, income per day and method, top cottages, CSV export | ![Reports](docs/screenshots/reports.jpg) |
 
 Business rules:
+- **Cottage types with numbered units.** Like a real beach resort, each type has several identical units: 7 types and 38 units in all (for example **Kubo Pamilya**, 8 guests, No. 1 to No. 10). The booking page shows one card per type with how many are free, and the guest taps a free unit number to book it.
 - **No double booking.** Stays are half-open ranges `[check-in, check-out)`, so a check-out day can be the next guest's check-in day. Cancelled bookings free the cottage.
 - **Next free dates.** When a cottage is taken, the API suggests the next free dates (recursive search, up to 30 days ahead).
 - **Rates.** Weekend +20% (Fri/Sat nights, or Sat/Sun day use). PH public holiday +30%. The highest surcharge wins per date.
@@ -150,7 +151,7 @@ All responses are JSON. Errors always look like `{ "error": "message" }` (plus `
 | POST | `/api/auth/login` | Log in | `{email,password}` | `{"user":{...}}` / `401` | public |
 | POST | `/api/auth/logout` | Log out | – | `204` | any |
 | GET | `/api/auth/me` | Current user | – | `{"user":{...}}` or `{"user":null}` | public |
-| GET | `/api/cottages` | List cottages (`?type=`, owner `?all=1`) | – | `{"cottages":[{"id":1,"code":"NIPA-01",...}]}` | public |
+| GET | `/api/cottages` | List cottages (`?type=`, owner `?all=1`) | – | `{"cottages":[{"id":7,"code":"KPM-01","name":"Kubo Pamilya No. 1","category":"Kubo Pamilya","unitNo":1,...}]}` | public |
 | GET | `/api/cottages/:id` | One cottage | – | `{"cottage":{...}}` / `404` | public |
 | POST | `/api/cottages` | Add cottage | `{code,name,type,capacity,dayRate,overnightRate,description?,isActive?}` | `201 {"cottage":{...}}` / `409` duplicate code | owner |
 | PUT | `/api/cottages/:id` | Edit cottage | any cottage fields | `{"cottage":{...}}` | owner |
@@ -261,6 +262,8 @@ erDiagram
     int id PK
     text code UK
     text name
+    text category
+    int unit_no
     text type
     int capacity
     int day_rate
@@ -299,9 +302,23 @@ Seed command: `npm run seed` (also runs automatically when the database is empty
 | Owners | 21 |
 | Front desk staff | 22 |
 | Guests | 46 |
-| Cottages, rooms, pavilions | 24 |
-| Bookings | 400+ (45 days back to 30 days ahead) |
-| Payments | 500+ |
+| Nipa huts and rooms | 38 units in 7 types (e.g. Kubo Pamilya No. 1–10) |
+| Bookings | 700+ (45 days back to 30 days ahead) |
+| Payments | 900+ |
+
+**Cottage types**
+
+| Type | Kind | Guests | Units | Day / overnight rate |
+|---|---|---|---|---|
+| Kubo Pares | nipa hut | 4 | 6 | ₱500 / ₱1,200 |
+| Kubo Pamilya | nipa hut | 8 | 10 | ₱800 / ₱1,800 |
+| Kubo Barkada | nipa hut | 12 | 6 | ₱1,200 / ₱2,500 |
+| Kubo Reunion | nipa hut | 20 | 3 | ₱2,000 / ₱3,800 |
+| Silid Aircon | room | 2 | 6 | ₱1,200 / ₱2,500 |
+| Silid Pamilya | room | 4 | 4 | ₱1,800 / ₱3,500 |
+| Silid Barkada | room | 8 | 3 | ₱2,600 / ₱4,800 |
+
+Pictures: each type uses `public/img/cottages/<type-name>.jpg` (for example `kubo-pamilya.jpg`) when that photo exists, and the drawn `<type-name>.svg` otherwise.
 
 **Test accounts for the panel**
 
@@ -318,7 +335,7 @@ Seed command: `npm run seed` (also runs automatically when the database is empty
 npm test
 ```
 
-110 tests in 7 files with the Node.js built-in test runner (`node:test` + `node:assert`). Output saved with `npm test > docs/test-results.txt`, see [`docs/test-results.txt`](docs/test-results.txt).
+114 tests in 7 files with the Node.js built-in test runner (`node:test` + `node:assert`). Output saved with `npm test > docs/test-results.txt`, see [`docs/test-results.txt`](docs/test-results.txt).
 
 | File | Covers |
 |---|---|
@@ -340,7 +357,7 @@ npm test
 2. On render.com: **New → Blueprint**, pick the repository. `render.yaml` sets Node 22, start command `npm start` (which runs `npm install` through `prestart`) and a random `JWT_SECRET`.
 3. In the service's **Environment** tab set `PUBLIC_URL` (and the Xendit test values if used).
 4. Open `/api/health`, then log in with the test accounts.
-5. Put the live URL in this README, the repository's About box, and the sign-up sheet Remarks column.
+5. Put the live URL in this README, the repository's About box, and the sign-up sheet Remarks column (done: https://kubostay.onrender.com).
 
 Free-tier limits we ran into:
 - The service sleeps after 15 minutes without traffic and takes about a minute to wake. **Open the live URL a few minutes before presenting.**
@@ -367,14 +384,14 @@ The unreviewed version is in [`ai-slop/`](ai-slop/), generated from one short pr
 | Accessibility | No labels, low contrast | Labels, focus rings, `aria-live`, keyboard dialogs |
 | Responsiveness | Fixed 1100 px | Mobile-first Tailwind, collapsible menu |
 | Performance | No caching | Cached holidays/weather, parallel requests, built CSS |
-| Tests | None | 110 `node:test` tests |
+| Tests | None | 114 `node:test` tests |
 | Documentation | None | README, endpoint table, architecture page |
 
 ## 15. AI usage disclosure
 
 | Tool | Used for |
 |---|---|
-| Claude (Anthropic) | Generating the first version of the code, tests, seed data, architecture page and this README from the case study and the ELEC3 requirements; generating the `ai-slop/` version |
+| Claude (Anthropic) | Generating the first version of the code, tests, seed data, architecture page and this README from the case study and the ELEC3 requirements; drawing the cottage illustrations (`.svg`) in `public/img/cottages/`; generating the `ai-slop/` version |
 | *(add any other tools you used)* | |
 
 Every member reviewed the code, ran the tests, and can explain each part in their own words.

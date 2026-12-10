@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS cottages (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
   code           TEXT NOT NULL UNIQUE,
   name           TEXT NOT NULL,
+  category       TEXT NOT NULL DEFAULT '',  -- e.g. 'Kubo Pamilya' (10 units share it)
+  unit_no        INTEGER NOT NULL DEFAULT 1, -- No. 1, No. 2 ... inside the category
   type           TEXT NOT NULL CHECK (type IN ('cottage', 'room', 'pavilion')),
   capacity       INTEGER NOT NULL CHECK (capacity > 0),
   day_rate       INTEGER NOT NULL CHECK (day_rate >= 0),
@@ -91,6 +93,13 @@ function runInTransaction(conn, fn) {
   };
 }
 
+/** Older database files were made before categories existed: add the new columns. */
+function addMissingColumns(conn) {
+  const columns = conn.prepare('PRAGMA table_info(cottages)').all().map((c) => c.name);
+  if (!columns.includes('category')) conn.exec("ALTER TABLE cottages ADD COLUMN category TEXT NOT NULL DEFAULT ''");
+  if (!columns.includes('unit_no')) conn.exec('ALTER TABLE cottages ADD COLUMN unit_no INTEGER NOT NULL DEFAULT 1');
+}
+
 let db = null;
 
 function openDb(file = process.env.DB_PATH || path.join(__dirname, '..', '..', 'data', 'kubostay.db')) {
@@ -100,6 +109,7 @@ function openDb(file = process.env.DB_PATH || path.join(__dirname, '..', '..', '
   conn.exec('PRAGMA foreign_keys = ON');
   conn.transaction = (fn) => runInTransaction(conn, fn);
   conn.exec(SCHEMA);
+  addMissingColumns(conn);
   return conn;
 }
 

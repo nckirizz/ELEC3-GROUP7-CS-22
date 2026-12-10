@@ -12,6 +12,8 @@ function cottageJson(row) {
     id: row.id,
     code: row.code,
     name: row.name,
+    category: row.category || row.name,
+    unitNo: row.unit_no,
     type: row.type,
     capacity: row.capacity,
     dayRate: row.day_rate,
@@ -30,7 +32,7 @@ function listCottages({ type, includeInactive = false } = {}) {
     where.push('type = ?');
     params.push(type);
   }
-  const sql = `SELECT * FROM cottages ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY type, code`;
+  const sql = `SELECT * FROM cottages ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY type, capacity, category, unit_no, code`;
   return getDb().prepare(sql).all(...params).map(cottageJson);
 }
 
@@ -48,6 +50,8 @@ function readInput(body, existing = {}) {
   return {
     code: requireString(merged, 'code', 'Code', { max: 12 }).toUpperCase(),
     name: requireString(merged, 'name', 'Name', { min: 2, max: 60 }),
+    category: optionalString(merged, 'category', 'Category', { max: 40 }) || '',
+    unitNo: merged.unitNo === undefined || merged.unitNo === '' ? 1 : requireNumber(merged, 'unitNo', 'Unit number', { min: 1, max: 999, integer: true }),
     type: requireOneOf(merged, 'type', 'Type', TYPES),
     capacity: requireNumber(merged, 'capacity', 'Capacity', { min: 1, max: 100, integer: true }),
     dayRate,
@@ -62,8 +66,8 @@ function createCottage(body) {
   const db = getDb();
   if (db.prepare('SELECT id FROM cottages WHERE code = ?').get(c.code)) throw new ConflictError(`Code ${c.code} is already used`);
   const result = db
-    .prepare('INSERT INTO cottages (code, name, type, capacity, day_rate, overnight_rate, description, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(c.code, c.name, c.type, c.capacity, c.dayRate, c.overnightRate, c.description, c.isActive ? 1 : 0);
+    .prepare('INSERT INTO cottages (code, name, category, unit_no, type, capacity, day_rate, overnight_rate, description, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(c.code, c.name, c.category, c.unitNo, c.type, c.capacity, c.dayRate, c.overnightRate, c.description, c.isActive ? 1 : 0);
   return getCottage(result.lastInsertRowid);
 }
 
@@ -73,8 +77,8 @@ function updateCottage(id, body) {
   const db = getDb();
   const clash = db.prepare('SELECT id FROM cottages WHERE code = ? AND id != ?').get(c.code, id);
   if (clash) throw new ConflictError(`Code ${c.code} is already used`);
-  db.prepare('UPDATE cottages SET code = ?, name = ?, type = ?, capacity = ?, day_rate = ?, overnight_rate = ?, description = ?, is_active = ? WHERE id = ?')
-    .run(c.code, c.name, c.type, c.capacity, c.dayRate, c.overnightRate, c.description, c.isActive ? 1 : 0, id);
+  db.prepare('UPDATE cottages SET code = ?, name = ?, category = ?, unit_no = ?, type = ?, capacity = ?, day_rate = ?, overnight_rate = ?, description = ?, is_active = ? WHERE id = ?')
+    .run(c.code, c.name, c.category, c.unitNo, c.type, c.capacity, c.dayRate, c.overnightRate, c.description, c.isActive ? 1 : 0, id);
   return getCottage(id);
 }
 

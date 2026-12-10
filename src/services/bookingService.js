@@ -114,7 +114,7 @@ async function searchAvailability({ checkIn, checkOut, stayType, guests = 1 }) {
   checkStayDates(checkIn, checkOut, stayType);
   checkDateWindow(checkIn);
   const holidays = await holidayService.getHolidaySet(checkIn, checkOut);
-  const cottages = getDb().prepare('SELECT * FROM cottages WHERE is_active = 1 ORDER BY type, day_rate').all();
+  const cottages = getDb().prepare('SELECT * FROM cottages WHERE is_active = 1 ORDER BY type, capacity, category, unit_no').all();
   return cottages.map((cottage) => {
     const fitsGroup = cottage.capacity >= guests;
     const free = isAvailable(cottage.id, checkIn, checkOut);
@@ -122,6 +122,8 @@ async function searchAvailability({ checkIn, checkOut, stayType, guests = 1 }) {
       id: cottage.id,
       code: cottage.code,
       name: cottage.name,
+      category: cottage.category || cottage.name,
+      unitNo: cottage.unit_no,
       type: cottage.type,
       capacity: cottage.capacity,
       description: cottage.description,

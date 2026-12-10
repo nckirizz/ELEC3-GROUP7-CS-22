@@ -24,6 +24,13 @@ describe('seed script (sample data)', () => {
     assert.ok(summary.payments >= 20);
   });
 
+  test('groups cottages into categories with numbered units', () => {
+    const rows = getDb().prepare('SELECT category, COUNT(*) AS n, MIN(unit_no) AS first, MAX(unit_no) AS last FROM cottages GROUP BY category').all();
+    assert.equal(rows.length, 7);
+    const pamilya = rows.find((r) => r.category === 'Kubo Pamilya');
+    assert.deepEqual([pamilya.n, pamilya.first, pamilya.last], [10, 1, 10]);
+  });
+
   test('never creates double bookings', () => {
     const clashes = getDb().prepare(`
       SELECT COUNT(*) AS n FROM bookings a JOIN bookings b
