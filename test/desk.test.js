@@ -172,6 +172,44 @@ describe('cancellation and refunds', () => {
   });
 });
 
+describe('refund policy set by the owner, and overnight-only rooms', () => {
+  test('owner makes the policy stricter; new requests follow it', async () => {
+    const owner = await loginAs(base, 'owner');
+    const saved = await owner.put('/api/rates', {
+      ...RATES, refundPolicy: { earlyDays: 14, earlyPercent: 50, midDays: 7, midPercent: 25, latePercent: 0 },
+    });
+    assert.equal(saved.status, 200);
+    assert.deepEqual(saved.body.refundPolicy, { earlyDays: 14, earlyPercent: 50, midDays: 7, midPercent: 25, latePercent: 0 });
+    const { guest, id } = await confirmedBooking(); // check-in about 2 weeks ahead
+    const preview = await guest.get(`/api/bookings/${id}/cancellation`);
+    assert.equal(preview.body.rules[0], '14 or more days before check-in: 50% refund');
+    const asked = await guest.post(`/api/bookings/${id}/cancellation`, {});
+    assert.ok([540, 270].includes(asked.body.request.policyRefund), 'half or a quarter of the ₱1,080 paid');
+  });
+
+  test('a refund policy that goes up closer to check-in is refused (400)', async () => {
+    const owner = await loginAs(base, 'owner');
+    const bad = await owner.put('/api/rates', { ...RATES, refundPolicy: { earlyDays: 7, earlyPercent: 50, midDays: 3, midPercent: 80, latePercent: 0 } });
+    assert.equal(bad.status, 400);
+    const order = await owner.put('/api/rates', { ...RATES, refundPolicy: { earlyDays: 3, earlyPercent: 100, midDays: 5, midPercent: 50, latePercent: 0 } });
+    assert.equal(order.status, 400);
+  });
+
+  test('rooms cannot be booked for a day tour; nipa huts can', async () => {
+    const guest = await loginAs(base, 'guest');
+    const stay = weekdayStay();
+    const room = await book(guest, { cottageId: cottages.room, guests: 2, stayType: 'day', checkIn: stay.checkIn, checkOut: undefined });
+    assert.equal(room.status, 400);
+    assert.equal(room.body.details.field, 'stayType');
+    const hut = await book(guest, { stayType: 'day', checkIn: stay.checkIn, checkOut: undefined });
+    assert.equal(hut.status, 201);
+    const search = await client(base).get(`/api/availability?stayType=day&checkIn=${stay.checkIn}&guests=2`);
+    const listed = search.body.cottages.find((c) => c.id === cottages.room);
+    assert.equal(listed.available, false);
+    assert.match(listed.reason, /overnight/);
+  });
+});
+
 describe('reservation queue and calendar', () => {
   test('pending reservations wait for approval; approve or decline them', async () => {
     const guest = await loginAs(base, 'guest');
