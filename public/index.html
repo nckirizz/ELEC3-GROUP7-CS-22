@@ -101,7 +101,6 @@
     </section>
 
     <section class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 lg:py-12" aria-live="polite">
-      <div id="date-info" class="mb-6 grid gap-3 md:grid-cols-2"></div>
       <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
         <h2 id="results-title" class="scroll-mt-24 text-2xl font-semibold">Our nipa huts and rooms</h2>
         <div class="flex gap-1" role="tablist" aria-label="Filter by type">
@@ -110,6 +109,8 @@
           <button class="tab" role="tab" aria-selected="false" data-type="room">Rooms</button>
         </div>
       </div>
+      <!-- Weather (Open-Meteo) and holidays (Nager.Date) for the chosen dates -->
+      <div id="date-info" class="mb-6 grid gap-3 empty:hidden md:grid-cols-2"></div>
       <div id="results" class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 lg:gap-8"></div>
     </section>
 
