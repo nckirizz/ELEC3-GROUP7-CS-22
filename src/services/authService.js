@@ -8,6 +8,7 @@ import {
 import {
   requireString, requireEmail, optionalPhone,
 } from '../utils/validate.js';
+import { splitName, joinName } from '../utils/names.js';
 
 const ROLES = ['owner', 'staff', 'guest'];
 const TOKEN_TTL = '8h';
@@ -22,7 +23,60 @@ function jwtSecret() {
 }
 
 function publicUser(row) {
-  return { id: row.id, name: row.name, email: row.email, phone: row.phone, role: row.role, createdAt: row.created_at };
+  const fallback = splitName(row.name);
+  return {
+    id: row.id,
+    name: row.name,
+    firstName: row.first_name || fallback.firstName,
+    lastName: row.last_name || fallback.lastName,
+    email: row.email,
+    phone: row.phone,
+    role: row.role,
+    createdAt: row.created_at,
+  };
+}
+
+const NAME_PATTERN = /^[\p{L}][\p{L} .'-]*$/u; // letters, spaces, dots, apostrophes, dashes
+
+function checkNamePart(body, field, label) {
+  const value = requireString(body, field, label, { min: 1, max: 40 }).replace(/\s+/g, ' ');
+  if (!NAME_PATTERN.test(value)) throw new ValidationError(`${label} can only have letters, spaces, dots, apostrophes and dashes`, { field });
+  return value;
+}
+
+/**
+ * Reads the name from a request. The sign-up form sends firstName and lastName;
+ * older clients (and the owner's Users page) may send one full name instead.
+ */
+function readName(body) {
+  if (body.firstName !== undefined || body.lastName !== undefined) {
+    const firstName = checkNamePart(body, 'firstName', 'First name');
+    const lastName = checkNamePart(body, 'lastName', 'Last name');
+    return { firstName, lastName, name: joinName(firstName, lastName) };
+  }
+  const name = requireString(body, 'name', 'Full name', { min: 2, max: 80 });
+  return { ...splitName(name), name };
+}
+
+/** Checks every sign-up field and that the email is not taken yet. */
+function readNewUser(body) {
+  const names = readName(body);
+  const email = requireEmail(body);
+  const phone = optionalPhone(body);
+  const password = checkPassword(body.password);
+  if (getDb().prepare('SELECT id FROM users WHERE email = ?').get(email)) {
+    throw new ConflictError('An account with this email already exists');
+  }
+  return { ...names, email, phone, password };
+}
+
+/** Saves a user whose password is already hashed. */
+function insertUser({ firstName, lastName, email, phone }, passwordHash, role) {
+  const db = getDb();
+  const result = db
+    .prepare('INSERT INTO users (name, first_name, last_name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(joinName(firstName, lastName), firstName, lastName, email, phone, passwordHash, role);
+  return publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(result.lastInsertRowid));
 }
 
 function checkPassword(password) {
@@ -38,20 +92,9 @@ function checkPassword(password) {
 /** Creates a user. hash() returns a Promise, so this function is async. */
 async function createUser(body, role = 'guest') {
   if (!ROLES.includes(role)) throw new ValidationError('Unknown role');
-  const name = requireString(body, 'name', 'Full name', { min: 2, max: 80 });
-  const email = requireEmail(body);
-  const phone = optionalPhone(body);
-  const password = checkPassword(body.password);
-
-  const db = getDb();
-  if (db.prepare('SELECT id FROM users WHERE email = ?').get(email)) {
-    throw new ConflictError('An account with this email already exists');
-  }
-  const hash = await bcrypt.hash(password, SALT_ROUNDS);
-  const result = db
-    .prepare('INSERT INTO users (name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, ?)')
-    .run(name, email, phone, hash, role);
-  return publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(result.lastInsertRowid));
+  const user = readNewUser(body);
+  const hash = await bcrypt.hash(user.password, SALT_ROUNDS);
+  return insertUser(user, hash, role);
 }
 
 async function login(body) {
@@ -81,5 +124,5 @@ function userFromToken(token) {
 }
 
 export {
-  ROLES, createUser, login, signToken, userFromToken, publicUser, checkPassword, SALT_ROUNDS,
+  ROLES, createUser, readName, readNewUser, insertUser, jwtSecret, login, signToken, userFromToken, publicUser, checkPassword, SALT_ROUNDS,
 };

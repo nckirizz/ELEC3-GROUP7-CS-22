@@ -7,6 +7,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
+import { splitName } from '../utils/names.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -14,6 +15,8 @@ const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   name          TEXT NOT NULL,
+  first_name    TEXT NOT NULL DEFAULT '',
+  last_name     TEXT NOT NULL DEFAULT '',
   email         TEXT NOT NULL UNIQUE,
   phone         TEXT,
   password_hash TEXT NOT NULL,
@@ -60,6 +63,20 @@ CREATE TABLE IF NOT EXISTS bookings (
 );
 CREATE INDEX IF NOT EXISTS idx_bookings_cottage_dates ON bookings (cottage_id, check_in, check_out);
 
+-- One row per email that is signing up and waiting for its one-time code (OTP).
+-- Only a hash of the code is kept. The row is deleted once the account is made.
+CREATE TABLE IF NOT EXISTS signup_codes (
+  email         TEXT PRIMARY KEY,
+  first_name    TEXT NOT NULL,
+  last_name     TEXT NOT NULL,
+  phone         TEXT,
+  password_hash TEXT NOT NULL,
+  code_hash     TEXT NOT NULL,
+  attempts      INTEGER NOT NULL DEFAULT 0,
+  expires_at    INTEGER NOT NULL,
+  sent_at       INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS payments (
   id                  INTEGER PRIMARY KEY AUTOINCREMENT,
   booking_id          INTEGER NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
@@ -102,6 +119,16 @@ function addMissingColumns(conn) {
   const cottageColumns = columnsOf('cottages');
   if (!cottageColumns.includes('category')) conn.exec("ALTER TABLE cottages ADD COLUMN category TEXT NOT NULL DEFAULT ''");
   if (!cottageColumns.includes('unit_no')) conn.exec('ALTER TABLE cottages ADD COLUMN unit_no INTEGER NOT NULL DEFAULT 1');
+  // Users got separate first and last names. Old rows are split from the full name.
+  if (!columnsOf('users').includes('first_name')) {
+    conn.exec("ALTER TABLE users ADD COLUMN first_name TEXT NOT NULL DEFAULT ''");
+    conn.exec("ALTER TABLE users ADD COLUMN last_name TEXT NOT NULL DEFAULT ''");
+    const update = conn.prepare('UPDATE users SET first_name = ?, last_name = ? WHERE id = ?');
+    for (const u of conn.prepare('SELECT id, name FROM users').all()) {
+      const { firstName, lastName } = splitName(u.name);
+      update.run(firstName, lastName, u.id);
+    }
+  }
   if (!columnsOf('bookings').includes('payment_plan')) {
     conn.exec("ALTER TABLE bookings ADD COLUMN payment_plan TEXT NOT NULL DEFAULT 'pay_now'");
   }
