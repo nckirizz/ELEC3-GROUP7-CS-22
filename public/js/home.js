@@ -1,5 +1,5 @@
 import {
-  api, renderNav, peso, formatDate, todayManila, addDays, escapeHtml, showFormError, clearFormError, withBusy, toast, slug,
+  api, renderNav, peso, formatDate, todayManila, addDays, escapeHtml, showFormError, clearFormError, withBusy, toast, slug, tip,
 } from './common.js';
 
 const form = document.getElementById('search-form');
@@ -17,6 +17,9 @@ let items = [];
 let typeFilter = '';
 let selected = null;
 let online = { enabled: false, mode: 'off' };
+let addons = []; // extras the guest can add (grill set, videoke...)
+let ratings = { byCategory: {} }; // average stars per type
+const addonQty = new Map(); // addon id -> quantity in the open booking box
 
 const today = todayManila();
 form.checkIn.min = today;
@@ -119,6 +122,7 @@ function cardHtml(g) {
         <div>
           <p class="text-xs font-semibold uppercase tracking-wide text-sea-600">${TYPE_LABEL[g.type]} · up to ${g.capacity} guests</p>
           <h3 class="mt-1 text-lg font-semibold">${escapeHtml(g.category)}</h3>
+          ${starsLine(ratings.byCategory[g.category])}
         </div>
         ${badge}
       </div>
@@ -170,6 +174,13 @@ function rateOf(g) {
   return Number(st === 'day' ? g.first.dayRate : g.first.overnightRate) || 0;
 }
 const canBook = (g) => g.units.some((u) => u.available);
+
+/** "★ 4.6 · 23 reviews" under the cottage name. */
+function starsLine(r) {
+  if (!r) return '<p class="text-xs text-slate-400">No reviews yet</p>';
+  return `<p class="flex items-center gap-1 text-sm"><span class="text-amber-500" aria-hidden="true">${'★'.repeat(Math.round(r.average))}${'☆'.repeat(5 - Math.round(r.average))}</span>
+    <b>${r.average.toFixed(1)}</b><a href="/about.html#reviews" class="text-slate-500 underline-offset-2 hover:underline">${r.count} review${r.count > 1 ? 's' : ''}</a></p>`;
+}
 
 function render() {
   const budget = Number(form.budget.value) || Infinity;
@@ -294,23 +305,68 @@ results.addEventListener('click', (e) => {
     ${cottageImage(selected, 'rounded-xl max-h-40')}
     <p class="text-base font-semibold">${escapeHtml(selected.name)}</p>
     <p>${formatDate(q.checkIn)}${q.stayType === 'overnight' ? ` → ${formatDate(q.checkOut)} (${q.length} night${q.length > 1 ? 's' : ''})` : ' · day use'} · ${lastSearch.guests} guest(s)</p>
-    <div class="rounded-lg bg-sand-50 p-3">
-      <div class="flex justify-between"><span>Total</span><b>${peso(q.total)}</b></div>
-      <div class="flex justify-between"><span>Down payment to confirm (30%) <span class="help-tip" tabindex="0" role="img" aria-label="The 30% down payment confirms your unit. The balance is paid at the front desk." data-tip="The 30% down payment confirms your unit. The balance is paid at the front desk.">?</span></span><b class="text-coral-600">${peso(q.downPayment)}</b></div>
-    </div>`;
+    <div id="book-totals" class="rounded-lg bg-sand-50 p-3"></div>`;
+  addonQty.clear();
+  renderAddons();
+  updateTotals();
   // Online payment off? Only "pay on arrival" is possible.
   const payNow = bookForm.querySelector('input[value="pay_now"]');
   document.getElementById('pay-now-option').classList.toggle('hidden', !online.enabled);
   if (!online.enabled) bookForm.querySelector('input[value="on_arrival"]').checked = true;
   else payNow.checked = true;
-  const note = document.getElementById('pay-mode-note');
-  note.classList.toggle('hidden', online.mode !== 'simulated');
   clearFormError(bookForm);
   useFallbackImages(document.getElementById('book-summary'));
   dialog.showModal();
 });
 
 dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
+
+// ---------- extras in the booking box ----------
+function renderAddons() {
+  const list = document.getElementById('addons-list');
+  list.innerHTML = addons.map((a) => {
+    const qty = addonQty.get(a.id) || 0;
+    return `<li class="flex items-center gap-3 py-2 ${qty ? '' : 'opacity-90'}">
+      <span class="text-xl" aria-hidden="true">${a.icon}</span>
+      <span class="flex-1 text-sm"><b class="block">${escapeHtml(a.name)}</b><span class="text-xs text-slate-500">${peso(a.price)}${a.maxQty > 1 ? ' each' : ''} · ${escapeHtml(a.description)}</span></span>
+      <span class="flex items-center gap-1">
+        <button type="button" class="grid h-7 w-7 place-items-center rounded-full border border-slate-300 font-bold text-sea-800 hover:bg-sea-50 disabled:opacity-30" data-addon="${a.id}" data-delta="-1" aria-label="Less ${escapeHtml(a.name)}" ${qty ? '' : 'disabled'}>−</button>
+        <span class="w-6 text-center text-sm font-semibold" aria-live="polite">${qty}</span>
+        <button type="button" class="grid h-7 w-7 place-items-center rounded-full border border-sea-600 font-bold text-sea-800 hover:bg-sea-50 disabled:opacity-30" data-addon="${a.id}" data-delta="1" aria-label="More ${escapeHtml(a.name)}" ${qty >= a.maxQty ? 'disabled' : ''}>+</button>
+      </span>
+    </li>`;
+  }).join('');
+}
+
+function extrasTotal() {
+  return addons.reduce((sum, a) => sum + a.price * (addonQty.get(a.id) || 0), 0);
+}
+
+/** Stay + extras, and the 30% down payment (rounded up like the server). */
+function updateTotals() {
+  const q = selected.quote;
+  const extras = extrasTotal();
+  const total = q.total + extras;
+  const down = Math.ceil(total * 0.3);
+  document.getElementById('book-totals').innerHTML = `
+    <div class="flex justify-between"><span>${escapeHtml(selected.category || selected.name)} · ${q.stayType === 'day' ? 'day use' : `${q.length} night${q.length > 1 ? 's' : ''}`}</span><span>${peso(q.unitTotal ?? q.total)}</span></div>
+    ${q.entranceFee ? `<div class="flex justify-between"><span>Entrance fee ${q.guests} × ${peso(q.feePerGuest)}</span><span>${peso(q.entranceFee)}</span></div>` : ''}
+    ${extras ? `<div class="flex justify-between"><span>Extras</span><span>${peso(extras)}</span></div>` : ''}
+    <div class="mt-1 flex justify-between border-t border-sand-200 pt-1"><span class="font-semibold">Total</span><b>${peso(total)}</b></div>
+    <div class="flex justify-between"><span>Down payment to confirm (30%) ${tip('The 30% down payment confirms your unit. The balance is paid at the front desk.')}</span><b class="text-coral-600">${peso(down)}</b></div>`;
+  document.getElementById('addons-count').textContent = extras ? `${peso(extras)} added` : 'optional';
+}
+
+document.getElementById('addons-list').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-addon]');
+  if (!btn) return;
+  const addon = addons.find((a) => a.id === Number(btn.dataset.addon));
+  const next = Math.min(addon.maxQty, Math.max(0, (addonQty.get(addon.id) || 0) + Number(btn.dataset.delta)));
+  addonQty.set(addon.id, next);
+  renderAddons();
+  updateTotals();
+  document.querySelector(`[data-addon="${addon.id}"][data-delta="${btn.dataset.delta}"]`)?.focus();
+});
 
 bookForm.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -320,7 +376,10 @@ bookForm.addEventListener('submit', async (e) => {
       const paymentPlan = bookForm.querySelector('input[name="paymentPlan"]:checked').value;
       const { booking } = await api('/bookings', {
         method: 'POST',
-        body: { cottageId: selected.id, ...lastSearch, guests: Number(lastSearch.guests), notes: bookForm.notes.value, paymentPlan },
+        body: {
+          cottageId: selected.id, ...lastSearch, guests: Number(lastSearch.guests), notes: bookForm.notes.value, paymentPlan,
+          addons: [...addonQty].filter(([, qty]) => qty > 0).map(([id, quantity]) => ({ id, quantity })),
+        },
       });
       if (paymentPlan === 'on_arrival') {
         location.href = `/my-bookings.html?new=${booking.id}&plan=on_arrival`;
@@ -342,7 +401,11 @@ bookForm.addEventListener('submit', async (e) => {
 
 (async function init() {
   user = await renderNav();
-  online = await api('/payments/online/status').catch(() => ({ enabled: false, mode: 'off' }));
+  [online, { addons }, ratings] = await Promise.all([
+    api('/payments/online/status').catch(() => ({ enabled: false, mode: 'off' })),
+    api('/addons').catch(() => ({ addons: [] })),
+    api('/reviews/summary').catch(() => ({ byCategory: {} })),
+  ]);
   const saved = sessionStorage.getItem('kubostay:search');
   if (saved && user) {
     sessionStorage.removeItem('kubostay:search');
