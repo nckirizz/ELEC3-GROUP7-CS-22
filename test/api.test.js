@@ -135,6 +135,22 @@ describe('cottages', () => {
     assert.equal((await owner.delete(`/api/cottages/${cottages.room}`)).status, 204);
   });
 
+  test('a cottage can belong to a category with a unit number', async () => {
+    const owner = await loginAs(base, 'owner');
+    const res = await owner.post('/api/cottages', {
+      code: 'KPM-11', name: 'Kubo Pamilya No. 11', category: 'Kubo Pamilya', unitNo: 11, type: 'cottage', capacity: 8, dayRate: 800, overnightRate: 1800,
+    });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.cottage.category, 'Kubo Pamilya');
+    assert.equal(res.body.cottage.unitNo, 11);
+  });
+
+  test('a cottage without a category uses its own name as the category', async () => {
+    const res = await client(base).get(`/api/cottages/${cottages.hut}`);
+    assert.equal(res.body.cottage.category, 'Nipa Hut Bangus');
+    assert.equal(res.body.cottage.unitNo, 1);
+  });
+
   test('missing cottage is a 404, bad id is a 400', async () => {
     assert.equal((await client(base).get('/api/cottages/999')).status, 404);
     assert.equal((await client(base).get('/api/cottages/abc')).status, 400);
@@ -148,6 +164,18 @@ describe('availability and bookings', () => {
     assert.equal(res.status, 200);
     assert.equal(res.body.cottages.length, 2);
     assert.equal(typeof res.body.cottages[0].quote.total, 'number');
+  });
+
+  test('availability tells which numbered unit is booked', async () => {
+    const owner = await loginAs(base, 'owner');
+    const base8 = { category: 'Kubo Pamilya', type: 'cottage', capacity: 8, dayRate: 800, overnightRate: 1800 };
+    const no1 = (await owner.post('/api/cottages', { ...base8, code: 'KPM-01', name: 'Kubo Pamilya No. 1', unitNo: 1 })).body.cottage;
+    await owner.post('/api/cottages', { ...base8, code: 'KPM-02', name: 'Kubo Pamilya No. 2', unitNo: 2 });
+    const stay = weekdayStay();
+    await guestBooks(await loginAs(base, 'guest'), { cottageId: no1.id, ...stay });
+    const q = new URLSearchParams({ stayType: 'overnight', guests: 4, ...stay });
+    const units = (await client(base).get(`/api/availability?${q}`)).body.cottages.filter((c) => c.category === 'Kubo Pamilya');
+    assert.deepEqual(units.map((u) => [u.unitNo, u.available]), [[1, false], [2, true]]);
   });
 
   test('a group too big for the room is marked not available', async () => {
