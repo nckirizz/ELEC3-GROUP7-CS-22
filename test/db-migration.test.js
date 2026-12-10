@@ -40,6 +40,8 @@ test('an old database gets the new columns and payment methods, keeping its rows
   db.prepare("INSERT INTO payments (booking_id, amount, method, kind) VALUES (1, 100, 'maya', 'balance')").run();
   assert.equal(db.prepare("SELECT payment_plan FROM bookings WHERE ref = 'KS-OLD'").get().payment_plan, 'pay_now');
   assert.equal(db.prepare("SELECT unit_no FROM cottages WHERE code = 'NIPA-01'").get().unit_no, 1);
+  // Old users get first and last names split from the full name.
+  assert.deepEqual({ ...db.prepare("SELECT first_name, last_name FROM users WHERE email = 'old@test.ph'").get() }, { first_name: 'Old', last_name: 'Guest' });
   db.close();
   fs.rmSync(dir, { recursive: true, force: true });
 });
