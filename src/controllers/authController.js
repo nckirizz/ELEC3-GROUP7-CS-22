@@ -1,6 +1,7 @@
 // Request handling for sign-up, login and logout.
 import * as auth from '../services/authService.js';
 import * as signup from '../services/signupService.js';
+import { emitBookingEvent } from '../services/events.js';
 import { COOKIE_NAME } from '../middleware/auth.js';
 
 function setLoginCookie(res, user) {
@@ -20,6 +21,7 @@ export async function register(req, res) {
 /** Step 2 of sign-up: the right code creates the account and logs the guest in. */
 export function verifyRegistration(req, res) {
   const user = signup.verifySignup(req.body || {});
+  emitBookingEvent('user.registered', null, user, user.email, { name: user.name });
   setLoginCookie(res, user);
   res.status(201).json({ user });
 }

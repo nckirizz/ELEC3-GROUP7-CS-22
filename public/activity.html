@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Activity · KuboStay</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="min-h-screen">
+  <header id="site-header" class="sticky top-0 z-40 border-b border-sand-200 bg-white/95 backdrop-blur"></header>
+  <main class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-8 lg:py-12">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 class="text-3xl font-semibold">Activity</h1>
+        <p class="mt-1 flex items-center gap-2 text-sm text-slate-600"><span class="relative flex h-2.5 w-2.5"><span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span><span class="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500"></span></span> Live · updates every 10 seconds</p>
+      </div>
+    </div>
+    <div id="today" class="mt-6 grid grid-cols-2 gap-4 md:grid-cols-4"></div>
+    <div class="mt-8 flex flex-wrap gap-2" role="group" aria-label="Filter activity" id="groups">
+      <button type="button" class="tab" data-group="" aria-pressed="true">All</button>
+      <button type="button" class="tab" data-group="bookings" aria-pressed="false">Bookings</button>
+      <button type="button" class="tab" data-group="payments" aria-pressed="false">Payments</button>
+      <button type="button" class="tab" data-group="stays" aria-pressed="false">Check-ins and outs</button>
+      <button type="button" class="tab" data-group="reviews" aria-pressed="false">Reviews</button>
+      <button type="button" class="tab" data-group="cancellations" aria-pressed="false">Cancellations</button>
+      <button type="button" class="tab" data-group="guests" aria-pressed="false">New guests</button>
+      <label class="ml-auto text-sm">Done by <select id="who" class="input ml-1 inline-block w-auto py-1.5"><option value="">Everyone</option><option value="staff">Staff and owner</option><option value="guests">Guests</option></select></label>
+    </div>
+    <ol id="feed" class="mt-4 space-y-2" aria-live="polite"></ol>
+  </main>
+  <script type="module" src="/js/activity.js"></script>
+</body>
+</html>

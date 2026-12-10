@@ -31,8 +31,9 @@ function writeAuditLine(event) {
 bookingEvents.on('booking', writeAuditLine);
 
 /** Small helper so services do not repeat the event shape. */
-export function emitBookingEvent(type, booking, actor, detail = '') {
+export function emitBookingEvent(type, booking, actor, detail = '', extra = {}) {
   bookingEvents.emit('booking', {
     type, ref: booking?.ref, by: actor ? `${actor.role}#${actor.id}` : 'system', detail,
+    booking, actorId: actor?.id ?? null, ...extra,
   });
 }
