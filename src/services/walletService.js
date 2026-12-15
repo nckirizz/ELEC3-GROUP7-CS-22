@@ -19,7 +19,8 @@ import { ValidationError, NotFoundError } from '../utils/errors.js';
 import { readImage } from './proofService.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const QR_DIR = path.join(__dirname, '..', '..', 'public', 'img', 'payment');
+// Folder with committed QR pictures (tests point PAYMENT_QR_DIR to an empty folder)
+const qrDir = () => process.env.PAYMENT_QR_DIR || path.join(__dirname, '..', '..', 'public', 'img', 'payment');
 const WALLETS = { gcash: 'GCash', maya: 'Maya' };
 const MAX_QR_BYTES = 1.5 * 1024 * 1024;
 
@@ -36,7 +37,7 @@ function saveSetting(key, value) {
 /** QR picture committed in the project, if any */
 function qrFile(wallet) {
   for (const ext of ['png', 'jpg', 'jpeg', 'webp']) {
-    const file = path.join(QR_DIR, `${wallet}-qr.${ext}`);
+    const file = path.join(qrDir(), `${wallet}-qr.${ext}`);
     if (fs.existsSync(file)) return { file, mime: ext === 'jpg' ? 'image/jpeg' : `image/${ext}` };
   }
   return null;
