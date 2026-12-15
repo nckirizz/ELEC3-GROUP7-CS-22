@@ -19,6 +19,7 @@ let items = [];
 let typeFilter = '';
 let selected = null;
 let online = { enabled: false, mode: 'off' };
+let wallets = []; // GCash / Maya accounts with the resort's QR
 let addons = []; // extras the guest can add (grill set, videoke...)
 let ratings = { byCategory: {} }; // average stars per type
 const addonQty = new Map(); // addon id -> quantity in the open booking box
@@ -369,10 +370,14 @@ results.addEventListener('click', (e) => {
   addonQty.clear();
   renderAddons();
   updateTotals();
-  // Online payment off? Only "pay on arrival" is possible.
+  // Pay now needs a way to pay: the resort's GCash/Maya QR, or online checkout (Xendit).
+  const methods = payMethods();
   const payNow = bookForm.querySelector('input[value="pay_now"]');
-  document.getElementById('pay-now-option').classList.toggle('hidden', !online.enabled);
-  if (!online.enabled) bookForm.querySelector('input[value="on_arrival"]').checked = true;
+  document.getElementById('pay-now-option').classList.toggle('hidden', !methods.length);
+  document.getElementById('pay-methods').innerHTML = methods.map((m, i) => `
+    <label class="cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold has-checked:border-sea-700 has-checked:bg-sea-700 has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-sea-500"><input type="radio" name="method" value="${m.value}" class="sr-only" ${i === 0 ? 'checked' : ''}>${m.label}</label>`).join('');
+  updatePayNote();
+  if (!methods.length) bookForm.querySelector('input[value="on_arrival"]').checked = true;
   else payNow.checked = true;
   clearFormError(bookForm);
   useFallbackImages(document.getElementById('book-summary'));
@@ -445,8 +450,13 @@ bookForm.addEventListener('submit', async (e) => {
         location.href = `/my-bookings.html?new=${booking.id}&plan=on_arrival`;
         return;
       }
-      // Pay now: open the checkout for the 30% down payment.
+      // Pay now with the resort's QR: show the QR on My bookings, ready to scan.
       const method = bookForm.querySelector('input[name="method"]:checked').value;
+      if (walletReady(method)) {
+        location.href = `/my-bookings.html?pay=${booking.id}&wallet=${method}`;
+        return;
+      }
+      // Otherwise: open the online checkout (Xendit) for the 30% down payment.
       try {
         const { checkoutUrl } = await api(`/bookings/${booking.id}/pay-online`, { method: 'POST', body: { method } });
         location.href = checkoutUrl;
@@ -459,12 +469,39 @@ bookForm.addEventListener('submit', async (e) => {
   });
 });
 
+/** GCash/Maya with the resort's own QR (real money), and card through the online checkout. */
+function walletReady(method) {
+  return wallets.some((w) => w.wallet === method && w.ready);
+}
+
+function payMethods() {
+  const list = [];
+  for (const w of [['gcash', 'GCash'], ['maya', 'Maya']]) {
+    if (walletReady(w[0])) list.push({ value: w[0], label: `${w[1]} · scan QR` });
+    else if (online.enabled) list.push({ value: w[0], label: w[1] });
+  }
+  if (online.enabled) list.push({ value: 'card', label: 'Card' });
+  return list;
+}
+
+function updatePayNote() {
+  const picked = bookForm.querySelector('input[name="method"]:checked');
+  const note = document.getElementById('pay-method-note');
+  if (!picked) { note.textContent = ''; return; }
+  note.textContent = walletReady(picked.value)
+    ? 'Next you will see our QR code. Scan it in your app and pay, then send the reference number. The front desk confirms it, usually within minutes.'
+    : `You will pay on ${online.provider === 'Xendit' ? "Xendit's secure checkout page" : 'the secure checkout page'}. Your booking is confirmed as soon as it goes through.`;
+}
+
+bookForm.addEventListener('change', (e) => { if (e.target.name === 'method') updatePayNote(); });
+
 (async function init() {
   user = await renderNav();
-  [online, { addons }, ratings] = await Promise.all([
+  [online, { addons }, ratings, { accounts: wallets }] = await Promise.all([
     api('/payments/online/status').catch(() => ({ enabled: false, mode: 'off' })),
     api('/addons').catch(() => ({ addons: [] })),
     api('/reviews/summary').catch(() => ({ byCategory: {} })),
+    api('/payments/accounts').catch(() => ({ accounts: [] })),
   ]);
   const saved = sessionStorage.getItem('kubostay:search');
   if (saved && user) {

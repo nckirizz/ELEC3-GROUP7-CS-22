@@ -55,6 +55,51 @@
         </div>
       </form>
     </section>
+
+    <section id="accounts" class="mt-12 scroll-mt-20">
+      <h2 class="text-2xl font-semibold">Payment accounts (GCash and Maya QR)</h2>
+      <p class="mt-1 max-w-prose text-sm text-slate-600">Guests who choose <b>Pay 30% now</b> see this QR, name and number with the exact amount, pay from their own app, and send the reference number and receipt. The front desk checks it against the account's history and approves it in the Queue.</p>
+      <form id="accounts-form" class="mt-4 space-y-4" novalidate>
+        <div class="grid gap-6 lg:grid-cols-2">
+          <fieldset class="card space-y-3 p-5">
+            <legend class="sr-only">GCash</legend>
+            <div class="flex items-center justify-between"><h3 class="font-semibold">GCash</h3><span id="gcash-status" class="text-xs font-semibold"></span></div>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div><label class="label" for="gcash-name">Account name</label><input class="input" id="gcash-name" name="gcashName" maxlength="60" placeholder="e.g. Juan D."></div>
+              <div><label class="label" for="gcash-number">GCash number</label><input class="input font-mono" id="gcash-number" name="gcashNumber" inputmode="tel" placeholder="0917 123 4567"></div>
+            </div>
+            <div class="flex items-start gap-4">
+              <img id="gcash-qr-preview" alt="Current GCash QR code" class="hidden h-32 w-32 rounded-lg border border-sand-200 bg-white object-contain p-1">
+              <div class="flex-1 space-y-2">
+                <label class="label" for="gcash-qr">QR code picture</label>
+                <input class="input" type="file" id="gcash-qr" name="gcashQr" accept="image/png,image/jpeg,image/webp">
+                <p class="text-xs text-slate-500">In GCash: tap <b>QR</b> → <b>Receive / Generate QR</b> → <b>Download</b> (or take a screenshot and crop it). PNG or JPG, up to 1.5 MB.</p>
+                <label class="hidden items-center gap-2 text-sm" id="gcash-remove-row"><input type="checkbox" name="gcashRemove" class="accent-sea-700"> Remove this QR</label>
+              </div>
+            </div>
+          </fieldset>
+          <fieldset class="card space-y-3 p-5">
+            <legend class="sr-only">Maya</legend>
+            <div class="flex items-center justify-between"><h3 class="font-semibold">Maya</h3><span id="maya-status" class="text-xs font-semibold"></span></div>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div><label class="label" for="maya-name">Account name</label><input class="input" id="maya-name" name="mayaName" maxlength="60" placeholder="e.g. Juan D."></div>
+              <div><label class="label" for="maya-number">Maya number</label><input class="input font-mono" id="maya-number" name="mayaNumber" inputmode="tel" placeholder="0917 123 4567"></div>
+            </div>
+            <div class="flex items-start gap-4">
+              <img id="maya-qr-preview" alt="Current Maya QR code" class="hidden h-32 w-32 rounded-lg border border-sand-200 bg-white object-contain p-1">
+              <div class="flex-1 space-y-2">
+                <label class="label" for="maya-qr">QR code picture</label>
+                <input class="input" type="file" id="maya-qr" name="mayaQr" accept="image/png,image/jpeg,image/webp">
+                <p class="text-xs text-slate-500">In Maya: <b>Receive money</b> → <b>QR</b> → <b>Save</b> (or a cropped screenshot). PNG or JPG, up to 1.5 MB.</p>
+                <label class="hidden items-center gap-2 text-sm" id="maya-remove-row"><input type="checkbox" name="mayaRemove" class="accent-sea-700"> Remove this QR</label>
+              </div>
+            </div>
+          </fieldset>
+        </div>
+        <p data-form-error class="hidden rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert"></p>
+        <div class="flex justify-end"><button class="btn-primary" type="submit">Save payment accounts</button></div>
+      </form>
+    </section>
   </main>
 
   <dialog id="cottage-dialog" class="m-auto w-[min(34rem,calc(100%-2rem))] rounded-2xl p-0 shadow-xl">

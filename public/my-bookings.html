@@ -28,23 +28,31 @@
     <div id="list" class="mt-6 space-y-6" aria-live="polite"></div>
   </main>
 
-  <dialog id="proof-dialog" class="m-auto max-h-[92vh] w-[min(30rem,calc(100%-2rem))] overflow-y-auto rounded-2xl p-0 shadow-xl">
+  <dialog id="proof-dialog" class="m-auto max-h-[94vh] w-[min(32rem,calc(100%-2rem))] overflow-y-auto rounded-2xl p-0 shadow-xl">
     <form id="proof-form" class="space-y-4 p-6" novalidate>
-      <h2 class="text-xl font-semibold">Send payment proof <span id="proof-ref" class="font-mono text-base text-slate-500"></span></h2>
-      <div class="rounded-xl bg-sand-50 p-3 text-sm">
-        <p class="font-semibold">Send your payment to:</p>
-        <ul class="mt-1 space-y-0.5"><li>GCash: <b>KuboStay Resort · 0900 000 1234</b></li><li>Maya: <b>KuboStay Resort · 0900 000 5678</b></li><li>Bank: <b>KuboStay Resort · Acct. 0000-1234-5678</b></li></ul>
-        <p class="mt-2 text-xs text-slate-600">Then upload the screenshot here. The front desk checks it and your payment shows up once approved.</p>
+      <h2 class="text-xl font-semibold"><span id="proof-title">Pay with GCash</span> <span id="proof-ref" class="font-mono text-base text-slate-500"></span></h2>
+      <div class="flex gap-1 rounded-xl bg-sand-100 p-1" role="radiogroup" aria-label="Pay with">
+        <label class="flex-1 cursor-pointer rounded-lg px-3 py-1.5 text-center text-sm font-semibold text-slate-600 has-checked:bg-white has-checked:text-sea-800 has-checked:shadow-sm has-focus-visible:outline-2 has-focus-visible:outline-sea-500"><input class="sr-only" type="radio" name="method" value="gcash" checked>GCash</label>
+        <label class="flex-1 cursor-pointer rounded-lg px-3 py-1.5 text-center text-sm font-semibold text-slate-600 has-checked:bg-white has-checked:text-sea-800 has-checked:shadow-sm has-focus-visible:outline-2 has-focus-visible:outline-sea-500"><input class="sr-only" type="radio" name="method" value="maya">Maya</label>
+        <label class="flex-1 cursor-pointer rounded-lg px-3 py-1.5 text-center text-sm font-semibold text-slate-600 has-checked:bg-white has-checked:text-sea-800 has-checked:shadow-sm has-focus-visible:outline-2 has-focus-visible:outline-sea-500"><input class="sr-only" type="radio" name="method" value="bank">Bank</label>
       </div>
-      <div class="grid grid-cols-2 gap-3">
-        <div><label class="label" for="pf-method">Sent by</label><select class="input" id="pf-method" name="method"><option value="gcash">GCash</option><option value="maya">Maya</option><option value="bank">Bank transfer</option></select></div>
-        <div><label class="label" for="pf-amount">Amount (₱)</label><input class="input" type="number" min="1" id="pf-amount" name="amount" required></div>
+
+      <!-- Step 1: the resort's QR, name, number and the exact amount -->
+      <div id="pay-to" class="rounded-2xl border border-sand-200 bg-sand-50 p-4"></div>
+
+      <!-- Step 2: what the guest sends back -->
+      <div class="space-y-3 border-t border-sand-200 pt-4">
+        <p class="text-sm font-semibold"><span class="mr-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-sea-700 text-xs text-white">2</span> After paying, send us your receipt</p>
+        <div class="grid grid-cols-[1fr_8rem] gap-3">
+          <div><label class="label" for="pf-ref">Reference number</label><input class="input font-mono" id="pf-ref" name="reference" required maxlength="40" inputmode="numeric" placeholder="1009 876 543210" autocomplete="off"></div>
+          <div><label class="label" for="pf-amount">Amount sent (₱)</label><input class="input" type="number" min="1" id="pf-amount" name="amount" required></div>
+        </div>
+        <p id="pf-ref-hint" class="-mt-1 text-xs text-slate-500">The 13-digit Ref. No. at the bottom of your GCash receipt.</p>
+        <div><label class="label" for="pf-image">Screenshot of the receipt (PNG or JPG, up to 2.5 MB)</label><input class="input" type="file" id="pf-image" name="image" accept="image/png,image/jpeg,image/webp" required>
+          <img id="pf-preview" alt="Preview of your screenshot" class="mt-2 hidden max-h-48 rounded-lg border border-sand-200"></div>
       </div>
-      <div><label class="label" for="pf-ref">Reference number</label><input class="input font-mono" id="pf-ref" name="reference" required maxlength="40" placeholder="e.g. 1009 876 543210"></div>
-      <div><label class="label" for="pf-image">Screenshot (PNG or JPG, up to 2.5 MB)</label><input class="input" type="file" id="pf-image" name="image" accept="image/png,image/jpeg,image/webp" required>
-        <img id="pf-preview" alt="Preview of your screenshot" class="mt-2 hidden max-h-48 rounded-lg border border-sand-200"></div>
       <p data-form-error class="hidden rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert"></p>
-      <div class="flex justify-end gap-2"><button type="button" class="btn-ghost" data-close>Close</button><button class="btn-primary" type="submit">Send proof</button></div>
+      <div class="flex justify-end gap-2"><button type="button" class="btn-ghost" data-close>Pay later</button><button class="btn-primary" type="submit">I've paid · send receipt</button></div>
     </form>
   </dialog>
 
