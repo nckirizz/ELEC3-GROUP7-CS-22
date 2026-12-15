@@ -187,6 +187,17 @@ function pesoText(n) {
   return `₱${Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+/**
+ * "2026-11-16" -> "Mon, Nov 16, 2026" for the CSV. Excel turns "Nov 16, 2026"
+ * into a date and shows "########" when the column is too narrow; with the
+ * day name in front it stays as plain text, so it is always readable.
+ */
+function csvDate(iso) {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  return `${day}, ${niceDate(iso)}`;
+}
+
 /** "2026-12-11 14:15:00" -> "2:15 PM" */
 function niceTime(stamp) {
   const [h, mi] = String(stamp).slice(11, 16).split(':').map(Number);
@@ -230,7 +241,7 @@ function csvCell(value) {
 
 /**
  * Income report as CSV (one row per paid payment). Readable labels, dates
- * written as "Dec 11, 2026", amounts with two decimals, a total line, and a
+ * written as "Fri, Dec 11, 2026" (stays text in Excel, so no "########"), amounts with two decimals, a total line, and a
  * UTF-8 marker so Excel shows ₱ and ñ correctly.
  * Also saves a copy in data/exports/ so the owner has a file trail of what
  * was downloaded. Uses async fs/promises so the server is not blocked.
@@ -240,7 +251,7 @@ async function incomeCsv(query = {}) {
   const header = ['Date paid', 'Time', 'Booking', 'Guest', 'Unit', 'Stay', 'Payment', 'Method', 'Paid at', 'Reference', 'Amount (PHP)'];
   const lines = [
     header,
-    ...rows.map((r) => [niceDate(r.paidOn), niceTime(r.paidAt), r.ref, r.guest, r.unit, r.stay, r.kind, r.methodName, r.where, r.reference, r.amount.toFixed(2)]),
+    ...rows.map((r) => [csvDate(r.paidOn), niceTime(r.paidAt), r.ref, r.guest, r.unit, r.stay, r.kind, r.methodName, r.where, r.reference, r.amount.toFixed(2)]),
     [],
     ['TOTAL', '', '', `${rows.length} payments`, '', '', '', '', '', '', total.toFixed(2)],
   ];

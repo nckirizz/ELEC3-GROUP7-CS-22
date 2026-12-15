@@ -540,7 +540,7 @@ describe('reports, users and external API routes', () => {
 
     const csv = await owner.get(`/api/reports/income.csv?from=${today}&to=${today}`);
     const line = csv.text.split('\r\n')[1];
-    assert.match(line, /^"[A-Z][a-z]{2} \d{1,2}, \d{4}",\d{1,2}:\d{2} [AP]M,KS-/); // "Dec 13, 2026",9:30 AM,KS-...
+    assert.match(line, /^"(Sun|Mon|Tue|Wed|Thu|Fri|Sat), [A-Z][a-z]{2} \d{1,2}, \d{4}",\d{1,2}:\d{2} [AP]M,KS-/); // "Tue, Dec 15, 2026",9:30 AM,KS-...
     assert.match(line, /,Down payment \(30%\),Cash,Front desk,/);
     assert.ok(line.endsWith(`,${amount.toFixed(2)}`));
 
