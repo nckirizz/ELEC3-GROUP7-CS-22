@@ -4,6 +4,9 @@ import {
   describe, test, before, after, beforeEach, afterEach, mock,
 } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   setupDb, mockNoHolidays, loginAs, weekdayStay, startServer, client,
 } from './helpers.js';
@@ -136,6 +139,8 @@ describe('payment proof', () => {
 
 describe('pay by GCash / Maya QR (real money, checked by the front desk)', () => {
   test('owner sets the GCash QR, name and number; guests see them; only the owner can change them', async () => {
+    // Use an empty folder, so a real QR committed in public/img/payment does not count here
+    process.env.PAYMENT_QR_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'kubostay-qr-'));
     const before = await fetch(`${base}/api/payments/accounts`).then((r) => r.json());
     assert.equal(before.accounts.find((a) => a.wallet === 'gcash').ready, false);
 
