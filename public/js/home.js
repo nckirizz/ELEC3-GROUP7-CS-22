@@ -478,7 +478,8 @@ function payMethods() {
   const list = [];
   for (const w of [['gcash', 'GCash'], ['maya', 'Maya']]) {
     if (walletReady(w[0])) list.push({ value: w[0], label: `${w[1]} · scan QR` });
-    else if (online.enabled) list.push({ value: w[0], label: w[1] });
+    // Once a real QR is set up, e-wallets never go to the practice checkout
+    else if (online.enabled && !wallets.some((x) => x.ready)) list.push({ value: w[0], label: w[1] });
   }
   if (online.enabled) list.push({ value: 'card', label: 'Card' });
   return list;

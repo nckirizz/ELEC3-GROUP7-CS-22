@@ -174,6 +174,7 @@ for (const d of [proofDialog, cancelDialog]) d.querySelector('[data-close]').add
 
 /** Amount the guest should send now: the rest of the 30% while pending, otherwise the balance. */
 function amountDue(b) {
+  if (b.payPart === 'full') return b.balance;
   return b.status === 'pending' ? b.downPaymentRequired - b.amountPaid : b.balance;
 }
 
@@ -220,7 +221,7 @@ proofForm.addEventListener('change', (e) => {
   if (e.target.name === 'method') renderPayTo();
 });
 
-async function openProof(id, method) {
+async function openProof(id, method, part) {
   current = bookings.find((b) => String(b.id) === String(id));
   if (!current) return;
   proofForm.reset();
@@ -229,6 +230,7 @@ async function openProof(id, method) {
   document.getElementById('proof-ref').textContent = current.ref;
   const firstReady = wallets.find((w) => w.ready)?.wallet || 'gcash';
   proofForm.querySelector(`input[name="method"][value="${method || firstReady}"]`).checked = true;
+  current.payPart = part; // 'full' = whole balance, otherwise what is due now
   proofForm.amount.value = amountDue(current);
   proofForm.amount.max = current.balance;
   renderPayTo();
@@ -298,16 +300,32 @@ list.addEventListener('submit', async (e) => {
   });
 });
 
+/**
+ * Ways to pay from a booking card. GCash/Maya use the resort's own QR when the
+ * owner has set it up (real money); otherwise, and for cards, the online checkout.
+ */
+function payChoices() {
+  const list = [];
+  for (const m of ['gcash', 'maya']) {
+    if (wallets.some((w) => w.wallet === m && w.ready)) list.push({ value: `qr:${m}`, label: `${METHOD_NAMES[m]} · scan QR` });
+    // Once a real QR is set up, e-wallets never go to the practice checkout
+    else if (!wallets.some((w) => w.ready) && online.enabled && online.methods.includes(m)) list.push({ value: m, label: METHOD_NAMES[m] });
+  }
+  if (online.enabled && online.methods.includes('card')) list.push({ value: 'card', label: METHOD_NAMES.card || 'Card' });
+  return list;
+}
+
 function payButtons(b) {
   const open = ['pending', 'confirmed'].includes(b.status) && b.balance > 0;
-  if (!open || !online.enabled) return '';
+  const choices = payChoices();
+  if (!open || !choices.length) return '';
   const down = b.status === 'pending' ? b.downPaymentRequired - b.amountPaid : 0;
   return `
     <div class="mt-4 rounded-xl border border-sand-200 bg-sand-50 p-3">
-      <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Pay online</p>
+      <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Pay now</p>
       <div class="mt-2 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Payment method">
-        ${online.methods.map((m, i) => `<label class="cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold has-checked:border-sea-700 has-checked:bg-sea-700 has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-sea-500">
-          <input type="radio" name="method-${b.id}" value="${m}" class="sr-only" ${i === 0 ? 'checked' : ''}>${METHOD_NAMES[m] || m}</label>`).join('')}
+        ${choices.map((m, i) => `<label class="cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold has-checked:border-sea-700 has-checked:bg-sea-700 has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-sea-500">
+          <input type="radio" name="method-${b.id}" value="${m.value}" class="sr-only" ${i === 0 ? 'checked' : ''}>${m.label}</label>`).join('')}
       </div>
       <div class="mt-3 flex flex-wrap gap-2">
         ${down > 0 ? `<button class="btn-coral btn-sm" data-pay="${b.id}" data-full="false">Pay 30% · ${peso(down)}</button>` : ''}
@@ -346,7 +364,7 @@ function card(b) {
         ${editable ? `<button class="btn-ghost btn-sm" data-edit="${b.id}">Change dates</button>` : ''}
         ${editable && b.amountPaid === 0 ? `<button class="btn-danger btn-sm" data-cancel="${b.id}">Cancel booking</button>` : ''}
         ${['pending', 'confirmed'].includes(b.status) && b.amountPaid > 0 ? `<button class="btn-ghost btn-sm text-red-700!" data-request-cancel="${b.id}">Request cancellation</button>` : ''}
-        ${['pending', 'confirmed', 'checked_in'].includes(b.status) && b.balance > 0 ? (wallets.some((w) => w.ready) ? `<button class="${b.status === 'pending' ? 'btn-primary' : 'btn-ghost'} btn-sm" data-proof="${b.id}">Pay with GCash / Maya QR</button>` : `<button class="btn-ghost btn-sm" data-proof="${b.id}">Send payment proof</button>`) : ''}
+        ${['pending', 'confirmed', 'checked_in'].includes(b.status) && b.balance > 0 ? (wallets.some((w) => w.ready) ? (b.status === 'checked_in' ? `<button class="btn-ghost btn-sm" data-proof="${b.id}">Pay balance by GCash QR</button>` : '') : `<button class="btn-ghost btn-sm" data-proof="${b.id}">Send payment proof</button>`) : ''}
         ${b.status !== 'cancelled' ? `<a class="btn-ghost btn-sm" href="/receipt.html?booking=${b.id}">${['confirmed', 'checked_in', 'checked_out'].includes(b.status) ? 'Receipt &amp; QR code' : 'Receipt'}</a>` : ''}
         <button class="btn-ghost btn-sm" data-payments="${b.id}" aria-expanded="false">Payment history</button>
       </div>
@@ -412,6 +430,11 @@ list.addEventListener('click', async (e) => {
   if (t.dataset.requestCancel) { openCancel(t.dataset.requestCancel); return; }
   if (t.dataset.pay) {
     const method = list.querySelector(`input[name="method-${t.dataset.pay}"]:checked`)?.value;
+    if (method?.startsWith('qr:')) {
+      // The resort's own GCash/Maya QR: show it with the amount
+      openProof(t.dataset.pay, method.slice(3), t.dataset.full === 'true' ? 'full' : 'down');
+      return;
+    }
     await withBusy(t, 'Opening checkout…', async () => {
       try {
         const { checkoutUrl } = await api(`/bookings/${t.dataset.pay}/pay-online`, { method: 'POST', body: { method, full: t.dataset.full === 'true' } });
