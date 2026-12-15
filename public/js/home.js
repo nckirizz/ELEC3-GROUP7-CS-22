@@ -75,7 +75,7 @@ function groupByCategory(list) {
   const groups = new Map();
   for (const unit of list) {
     const key = unit.category || unit.name;
-    if (!groups.has(key)) groups.set(key, { category: key, type: unit.type, capacity: unit.capacity, description: unit.description, first: unit, units: [] });
+    if (!groups.has(key)) groups.set(key, { category: key, type: unit.type, capacity: unit.capacity, description: unit.description, imageUrl: unit.imageUrl, first: unit, units: [] });
     groups.get(key).units.push(unit);
   }
   for (const g of groups.values()) g.units.sort((a, b) => (a.unitNo || 0) - (b.unitNo || 0));
