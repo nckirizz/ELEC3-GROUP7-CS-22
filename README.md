@@ -4,7 +4,7 @@ Online cottage and room reservations for Lingayen beach resorts: live availabili
 
 **Live URL:** https://kubostay.onrender.com · **Architecture page:** `/architecture` · **ELEC3 Case Study CS-22 · Group 7**
 
-![Node](https://img.shields.io/badge/node-22%2B-2f928e) ![Express](https://img.shields.io/badge/express-5-1f5e5d) ![Tests](https://img.shields.io/badge/tests-169%20passing-1a7f4e)
+![Node](https://img.shields.io/badge/node-22%2B-2f928e) ![Express](https://img.shields.io/badge/express-5-1f5e5d) ![Tests](https://img.shields.io/badge/tests-171%20passing-1a7f4e)
 
 ---
 
@@ -215,6 +215,9 @@ All responses are JSON. Errors always look like `{ "error": "message" }` (plus `
 | POST | `/api/payments/online/:id/simulate` | Test-mode checkout: pay with one of the example accounts (only without a Xendit key) | `{account:"visa-4242"}` (or the older `{outcome,method}`) | `{"payment":{"status":"paid","reference":"SIM-..."},"booking":{"status":"confirmed"}}` / `409` | guest who owns it |
 | POST | `/api/payments/online/:id/verify` | Re-check invoice with Xendit (the return page calls it every 3 s until paid) | – | `{"payment":{"status":"paid"}}` / `403` someone else's | guest who owns it, staff |
 | POST | `/api/payments/xendit/webhook` | Xendit callback (token checked) | Xendit invoice JSON | `{"received":true,"status":"paid"}` / `403` | Xendit |
+| GET | `/api/payments/accounts` | The resort's GCash / Maya accounts to pay into by QR | – | `{"accounts":[{"wallet":"gcash","name":"Juan D.","number":"0917 123 4567","qrUrl":"/api/payments/accounts/gcash/qr?v=1","ready":true}]}` | anyone |
+| GET | `/api/payments/accounts/:wallet/qr` | The QR picture | – | PNG/JPG / `404` | anyone |
+| PUT | `/api/payments/accounts` | Owner sets name, number and QR | `{gcash:{name,number,qr?:dataURL|null}}` | `200 {"accounts":[...]}` / `400` bad number or picture | owner |
 | GET | `/api/reports/occupancy` | Occupancy per day (`?from&to`) | – | `{"averageRate":31.7,"days":[...]}` | owner |
 | GET | `/api/reports/income` | Income per day and method | – | `{"collected":741078,"byMethod":{...}}` | owner |
 | GET | `/api/reports/income.csv` | Income CSV download: readable dates ("Dec 11, 2026"), method names, ₱ amounts, total line | `?from&to` | CSV file | owner |
@@ -244,6 +247,7 @@ All three are called **from the server only**, with a timeout (5 s, Xendit 10 s)
 - **Weather.** Cached 30 minutes. If the API fails, the page shows "Weather unavailable… You can still book" and the route returns `503 {"error": ...}`.
 - **Online payment has three modes.** With a Xendit **test** key: Xendit's hosted checkout (test mode). Without a key: KuboStay's own checkout in **test mode** (a small *Test mode* tag is shown). The guest picks one of the example accounts; like a provider's test cards, the account decides the result (*Visa •••• 0002* and the low-balance wallets are declined). No money moves and no full card or wallet number is ever asked for or stored. With `ONLINE_PAYMENTS=off`: online payment is hidden and guests pay on arrival.
 - **Xendit (real-time payments, switched on).** With the test key set on Render, guests pay on Xendit's real checkout page (GCash, Maya or card, already set to the method they picked on our site). Live keys are refused, so no real money moves. The amount always comes from the database. A payment is marked paid only after the server asks Xendit for the invoice status: the webhook alone is not trusted, and the browser redirect is not trusted.
+- **GCash / Maya QR (real money).** For *Pay 30% now* the guest can choose **GCash · scan QR**: the site shows the resort's own GCash QR, account name and number and the exact amount. The guest pays from their GCash app, then types the 13-digit reference number and uploads the receipt. The front desk compares it with the GCash history and approves it in the Queue; the guest's page checks every 10 seconds and shows *Payment approved* by itself. A reference number can only be used once (409), and a GCash reference must have 13 digits (400). GCash has no public API that tells a website a payment arrived, so this one is confirmed by a person; Xendit (below) is the automatic one. The owner sets the QR, name and number in **Cottages → Payment accounts**, or with `GCASH_NAME`/`GCASH_NUMBER` and a file at `public/img/payment/gcash-qr.png`, which survive a database reset.
 - **Real time.** Two things confirm a payment, whichever comes first: Xendit's webhook, and the guest's return page, which asks our server every 3 seconds until Xendit says *paid* (up to 2 minutes), then refreshes the booking card. The update is guarded (`UPDATE ... WHERE status = 'pending'` inside a transaction), so when both arrive at the same moment the money is counted **once**. The front desk's Activity feed shows the payment as it happens.
 
 **Turning on Xendit (step by step in `docs/xendit-setup.md`):** create a free Xendit account → switch the dashboard to **Test mode** → Settings → API keys → generate a secret key with *Money-in write* permission → set `XENDIT_SECRET_KEY`. For the webhook: Settings → Webhooks → Invoices paid → `https://YOUR-SERVICE.onrender.com/api/payments/xendit/webhook`, then copy the verification token to `XENDIT_WEBHOOK_TOKEN`. Also set `PUBLIC_URL`. No real money moves in test mode.
@@ -290,6 +294,7 @@ The first start loads the sample data automatically when the database is empty.
 | `PUBLIC_URL` | recommended | `https://kubostay.onrender.com` | Return links after checkout and the link inside each QR code (otherwise taken from the request) |
 | `XENDIT_SECRET_KEY` | no | `xnd_development_...` | Turns on online test payments |
 | `XENDIT_WEBHOOK_TOKEN` | with Xendit | from Xendit dashboard | Verifies webhook calls |
+| `GCASH_NAME`, `GCASH_NUMBER` | no | `Juan D.`, `0917 123 4567` | GCash account guests pay into by QR (also `MAYA_NAME`, `MAYA_NUMBER`). Put the QR picture at `public/img/payment/gcash-qr.png` |
 | `ONLINE_PAYMENTS` | no | `off` | Hides online payment when there is no Xendit key (the test-mode checkout is on by default) |
 | `BREVO_API_KEY` | no | `xkeysib-...` | Emails the sign-up code. Blank = demo mode (code shown on screen) |
 | `MAIL_FROM` | with Brevo | `you@gmail.com` | Sender address, verified in Brevo (Senders) |
@@ -392,7 +397,7 @@ Pictures: each type uses `public/img/cottages/<type-name>.jpg` (for example `kub
 npm test
 ```
 
-169 tests in 11 files with the Node.js built-in test runner (`node:test` + `node:assert`). Output saved with `npm test > docs/test-results.txt`, see [`docs/test-results.txt`](docs/test-results.txt).
+171 tests in 11 files with the Node.js built-in test runner (`node:test` + `node:assert`). Output saved with `npm test > docs/test-results.txt`, see [`docs/test-results.txt`](docs/test-results.txt).
 
 | File | Covers |
 |---|---|
