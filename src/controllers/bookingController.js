@@ -36,3 +36,10 @@ export function changeStatus(action) {
     res.json({ booking });
   };
 }
+
+/** POST /api/bookings/group: 2 or 3 units for one big group, saved together. */
+export async function createGroup(req, res) {
+  const result = await bookings.createGroupBooking(req.user, req.body || {});
+  for (const b of result.bookings) emitBookingEvent('booking.created', b, req.user);
+  res.status(201).json(result);
+}

@@ -11,6 +11,7 @@ router.use(requireAuth); // every booking route needs a login
 
 router.get('/', c.list);
 router.get('/scan', deskOnly, desk.scan); // ?code=... from the QR code
+router.post('/group', c.createGroup); // 2 or 3 units for one big group
 router.post('/', c.create);
 router.get('/:id', validateIdParam, c.show);
 router.put('/:id', validateIdParam, c.update);

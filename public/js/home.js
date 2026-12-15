@@ -13,6 +13,8 @@ const TYPE_LABEL = { cottage: 'Nipa hut', room: 'Room', pavilion: 'Pavilion' };
 // Each card is a cottage TYPE (e.g. Kubo Pamilya) with its numbered units.
 let user = null;
 let lastSearch = null; // { stayType, checkIn, checkOut, guests }
+let groupSuggestions = []; // 2-3 units for a big group, from the server
+let chosenGroup = null;
 let items = [];
 let typeFilter = '';
 let selected = null;
@@ -117,12 +119,13 @@ function cardHtml(g) {
       ? `<span class="badge bg-emerald-100 text-emerald-800">${free.length} of ${g.units.length} free</span>`
       : `<span class="badge ${tooSmall ? 'bg-amber-100 text-amber-900' : 'bg-red-100 text-red-800'}">${tooSmall ? 'Too small' : 'Fully booked'}</span>`;
   }
-  const bigger = tooSmall ? groupByCategory(items).filter((x) => x.capacity >= Number(lastSearch.guests)).map((x) => x.category) : [];
+  const sameStay = (x) => !x.first.stayOptions || x.first.stayOptions === 'both' || x.first.stayOptions === lastSearch.stayType;
+  const bigger = tooSmall ? groupByCategory(items).filter((x) => sameStay(x) && x.capacity >= Number(lastSearch.guests)).map((x) => x.category) : [];
   const ribbon = !blocked ? '' : tooSmall
     ? `<div class="absolute inset-x-0 bottom-0 bg-amber-500/95 px-4 py-2 text-sm font-semibold text-white">👥 Too small for ${lastSearch.guests} guests · fits ${g.capacity}</div>`
     : `<div class="absolute inset-x-0 bottom-0 bg-red-600/95 px-4 py-2 text-sm font-semibold text-white">✕ Fully booked on these dates</div>`;
   const whyNot = !blocked ? '' : tooSmall
-    ? `<div class="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><b>Can't book:</b> your group of ${lastSearch.guests} is bigger than this type (up to ${g.capacity}).${bigger.length ? ` Try <b>${bigger.map(escapeHtml).join('</b> or <b>')}</b>.` : ' Try splitting into two units.'}</div>`
+    ? `<div class="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><b>Can't book:</b> your group of ${lastSearch.guests} is bigger than this type (up to ${g.capacity}).${bigger.length ? ` Try <b>${bigger.map(escapeHtml).join('</b> or <b>')}</b>.` : ' Book 2 or 3 units together (see the suggestion above).'}</div>`
     : `<div class="mt-4 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800"><b>Can't book:</b> all ${g.units.length} units are taken for these dates. Try other dates or another type.</div>`;
   return `
     <article class="card flex flex-col overflow-hidden ${blocked ? (tooSmall ? 'border-amber-300' : 'border-red-300') : ''}">
@@ -163,9 +166,10 @@ function cottageImage(c, extraClass = '') {
   const category = c.category || c.name;
   const name = slug(category);
   const alt = `${category}, a ${TYPE_LABEL[c.type].toLowerCase()} by the beach for up to ${c.capacity} guests`;
-  const fallbacks = [`/img/cottages/${name}.svg`, `/img/cottages/default-${c.type}.svg`].join(' ');
-  return `<img src="/img/cottages/${name}.jpg" data-fallbacks="${fallbacks}"
-    alt="${escapeHtml(alt)}" width="400" height="260" loading="lazy" class="aspect-[400/260] w-full bg-sea-100 object-cover ${extraClass}">`;
+  // The server says which picture exists (photo or drawing), so no failed loads.
+  const src = c.imageUrl || `/img/cottages/${name}.svg`;
+  return `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" width="400" height="260" loading="lazy"
+    class="aspect-[400/260] w-full bg-sea-100 object-cover ${extraClass}">`;
 }
 
 /** When a picture is missing, try the next one in data-fallbacks. */
@@ -194,12 +198,45 @@ function starsLine(r) {
     <b>${r.average.toFixed(1)}</b><a href="/about.html#reviews" class="text-slate-500 underline-offset-2 hover:underline">${r.count} review${r.count > 1 ? 's' : ''}</a></p>`;
 }
 
+/** "Your group of 10 needs more than one unit": up to 3 ready-made combinations. */
+function groupCard() {
+  if (!lastSearch) return '';
+  const guests = Number(lastSearch.guests);
+  const forStay = items.filter((c) => !c.stayOptions || c.stayOptions === 'both' || c.stayOptions === lastSearch.stayType);
+  const oneFits = forStay.some((c) => c.available);
+  if (!groupSuggestions.length) {
+    // One unit is enough (or nothing to say): no group card.
+    if (oneFits) return '';
+    const freeUnits = forStay.filter((c) => c.free);
+    const freeCap = freeUnits.sort((a, b) => b.capacity - a.capacity).slice(0, 3).reduce((n, c) => n + c.capacity, 0);
+    return `<section class="col-span-full rounded-2xl border-2 border-amber-400 bg-amber-50 p-5">
+      <h3 class="text-lg font-semibold text-amber-950">Not enough free ${lastSearch.stayType === 'day' ? 'nipa huts' : 'rooms'} for ${guests} guests on these dates</h3>
+      <p class="mt-1 text-sm text-amber-900">${freeUnits.length ? `The 3 biggest free ${lastSearch.stayType === 'day' ? 'huts' : 'rooms'} hold ${freeCap} guests together.` : `Every ${lastSearch.stayType === 'day' ? 'hut' : 'room'} is taken.`} Try other dates${lastSearch.stayType === 'overnight' ? ', or a day tour in the nipa huts' : ''}.</p>
+    </section>`;
+  }
+  return `<section class="col-span-full rounded-2xl border-2 border-sea-600 bg-sea-50 p-5">
+    <p class="text-xs font-semibold uppercase tracking-widest text-sea-700">Suggested for your group</p>
+    <h3 class="mt-1 text-xl font-semibold">${lastSearch.guests} guests is more than one unit holds. Book ${groupSuggestions[0].units.length} units together:</h3>
+    <div class="mt-4 grid gap-3 md:grid-cols-${Math.min(groupSuggestions.length, 3)}">
+      ${groupSuggestions.map((g, i) => `
+        <div class="card flex flex-col p-4 ${i === 0 ? 'ring-2 ring-sea-600' : ''}">
+          ${i === 0 ? '<span class="badge mb-2 w-fit bg-sea-700 text-white">Best value</span>' : ''}
+          <ul class="space-y-1 text-sm">${g.units.map((u) => `<li class="flex justify-between gap-2"><span><b>${escapeHtml(u.category)}</b> No. ${u.unitNo}</span><span class="text-slate-500">${u.guests} of ${u.capacity} guests</span></li>`).join('')}</ul>
+          <p class="mt-3 text-sm">Total <b class="text-base text-sea-900">${peso(g.total)}</b> <span class="text-slate-500">· fits ${g.capacity}</span></p>
+          <button class="btn-primary mt-3" data-group="${i}">Book these ${g.units.length} units</button>
+        </div>`).join('')}
+    </div>
+  </section>`;
+}
+
 function render() {
   const budget = Number(form.budget.value) || Infinity;
   const onlyFree = form.onlyFree.checked && lastSearch;
-  // Rooms are overnight only, so a day-tour search shows nipa huts only.
-  const dayTour = lastSearch?.stayType === 'day';
-  let groups = groupByCategory(items.filter((c) => (!typeFilter || c.type === typeFilter) && !(dayTour && c.type === 'room')));
+  // Nipa huts are day tours and rooms are overnight, so a search shows only the units for that stay.
+  const stay = lastSearch?.stayType;
+  const fitsStay = (c) => !stay || !c.stayOptions || c.stayOptions === 'both' || c.stayOptions === stay;
+  let groups = groupByCategory(items.filter((c) => (!typeFilter || c.type === typeFilter) && fitsStay(c)));
+  const dayTour = stay === 'day';
   const all = groups.length;
   groups = groups.filter((g) => rateOf(g) <= budget && (!onlyFree || canBook(g)));
   const sorters = {
@@ -215,7 +252,10 @@ function render() {
     ? groups.map(cardHtml).join('')
     : '<p class="col-span-full rounded-xl bg-white p-6 text-center text-slate-600">Nothing matches your choices. Try a higher budget or another type.</p>')
     + (hidden && groups.length ? `<p class="col-span-full text-center text-sm text-slate-500">${hidden} type${hidden > 1 ? 's' : ''} hidden by your budget or filters.</p>` : '')
-    + (dayTour ? '<p class="col-span-full text-center text-sm text-slate-500">Rooms are for overnight stays only (2 PM to 12 noon the next day). Choose Overnight to see them.</p>' : '');
+    + (stay ? `<p class="col-span-full text-center text-sm text-slate-500">${dayTour
+      ? 'Showing nipa huts (Kubo) for day tours. Rooms (Silid) are for overnight stays: choose Overnight to see them.'
+      : 'Showing rooms (Silid) for overnight stays. Nipa huts (Kubo) are for day tours: choose Day tour to see them.'}</p>` : '');
+  results.insertAdjacentHTML('afterbegin', groupCard());
   useFallbackImages(results);
 }
 
@@ -279,6 +319,7 @@ form.addEventListener('submit', async (e) => {
       const data = await api(`/availability?${params}`);
       lastSearch = search;
       items = data.cottages;
+      groupSuggestions = data.groupSuggestions || [];
       const free = items.filter((c) => c.available).length;
       title.textContent = `${free} of ${items.length} units free · ${formatDate(search.checkIn)}${search.stayType === 'overnight' ? ` to ${formatDate(search.checkOut)}` : ' (day tour)'}`;
       render();
@@ -303,6 +344,8 @@ results.addEventListener('click', (e) => {
     results.querySelector(`[data-unit="${chip.dataset.unit}"]`)?.focus();
     return;
   }
+  const groupBtn = e.target.closest('[data-group]');
+  if (groupBtn) { openGroup(Number(groupBtn.dataset.group)); return; }
   const btn = e.target.closest('[data-book]');
   if (!btn) return;
   if (!user) {
@@ -439,3 +482,50 @@ bookForm.addEventListener('submit', async (e) => {
   }
   loadCatalog();
 })();
+
+// ---------- booking 2 or 3 units for one group ----------
+const groupDialog = document.getElementById('group-dialog');
+const groupForm = document.getElementById('group-form');
+
+function openGroup(i) {
+  if (!user) {
+    sessionStorage.setItem('kubostay:search', JSON.stringify(lastSearch));
+    location.href = `/login.html?next=${encodeURIComponent('/')}`;
+    return;
+  }
+  if (user.role !== 'guest') { toast('Front desk and owners book for guests from the Front desk page.', 'error'); return; }
+  chosenGroup = groupSuggestions[i];
+  const long = { weekday: 'short', month: 'short', day: 'numeric' };
+  const when = lastSearch.stayType === 'day'
+    ? `<b>Day tour</b> ${formatDate(lastSearch.checkIn, long)}, 8 AM to 5 PM`
+    : `<b>Check in</b> ${formatDate(lastSearch.checkIn, long)}, 2 PM → <b>check out</b> ${formatDate(lastSearch.checkOut, long)}, 12 noon`;
+  document.getElementById('group-summary').innerHTML = `<p>${when} · ${lastSearch.guests} guests</p>
+    <ul class="mt-3 divide-y divide-sand-200 rounded-xl border border-sand-200">${chosenGroup.units.map((u) => `<li class="flex justify-between p-2.5"><span><b>${escapeHtml(u.category)}</b> No. ${u.unitNo}</span><span>${u.guests} guest${u.guests > 1 ? 's' : ''}</span></li>`).join('')}</ul>
+    <div class="mt-3 rounded-lg bg-sand-50 p-3"><div class="flex justify-between"><span>Total for all units</span><b>${peso(chosenGroup.total)}</b></div>
+    <div class="flex justify-between"><span>30% down payment</span><b class="text-coral-600">${peso(chosenGroup.downPayment)}</b></div></div>
+    <p class="mt-2 text-xs text-slate-500">Each unit gets its own booking reference. All are booked together, or none if one was just taken.</p>`;
+  groupForm.reset();
+  clearFormError(groupForm);
+  groupDialog.showModal();
+}
+
+groupDialog.querySelector('[data-close]').addEventListener('click', () => groupDialog.close());
+groupForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearFormError(groupForm);
+  await withBusy(groupForm.querySelector('[type=submit]'), 'Booking…', async () => {
+    try {
+      const { bookings } = await api('/bookings/group', {
+        method: 'POST',
+        body: {
+          ...lastSearch,
+          guests: Number(lastSearch.guests),
+          paymentPlan: groupForm.groupPlan.value,
+          notes: groupForm.notes.value,
+          units: chosenGroup.units.map((u) => ({ cottageId: u.id, guests: u.guests })),
+        },
+      });
+      location.href = `/my-bookings.html?group=${bookings.length}&plan=${groupForm.groupPlan.value}`;
+    } catch (err) { showFormError(groupForm, err); }
+  });
+});

@@ -16,11 +16,11 @@ async function load() {
     document.getElementById('category-list').innerHTML = categories.map((c) => `<option value="${escapeHtml(c)}">`).join('');
     rows.innerHTML = cottages.map((c) => `
       <tr>
-        <td><img src="/img/cottages/${slug(c.category)}.jpg" data-fallbacks="/img/cottages/${slug(c.category)}.svg /img/cottages/default-${c.type}.svg" alt="" width="80" height="52" loading="lazy" class="h-[52px] w-20 rounded-md object-cover"></td>
+        <td><img src="${escapeHtml(c.imageUrl || `/img/cottages/${slug(c.category)}.svg`)}" alt="" width="80" height="52" loading="lazy" class="h-[52px] w-20 rounded-md object-cover"></td>
         <td class="whitespace-nowrap font-mono text-xs">${escapeHtml(c.code)}</td>
         <td class="font-medium">${escapeHtml(c.name)}</td>
         <td>${escapeHtml(c.category)}</td>
-        <td class="capitalize">${c.type}</td>
+        <td><span class="capitalize">${c.type}</span><span class="block text-xs text-slate-500">${{ day: 'Day tour only', overnight: 'Overnight only', both: 'Day tour or overnight' }[c.stayOptions] || ''}</span></td>
         <td class="text-right">${c.capacity}</td>
         <td class="text-right">${peso(c.dayRate)}</td>
         <td class="text-right">${peso(c.overnightRate)}</td>
@@ -49,6 +49,7 @@ function openForm(c) {
   if (c) {
     form.code.value = c.code;
     form.type.value = c.type;
+    form.stayOptions.value = c.stayOptions || 'both';
     form.name.value = c.name;
     form.category.value = c.category === c.name ? '' : c.category;
     form.unitNo.value = c.unitNo;
@@ -85,6 +86,7 @@ form.addEventListener('submit', async (e) => {
   const body = {
     code: form.code.value,
     type: form.type.value,
+    stayOptions: form.stayOptions.value,
     name: form.name.value,
     category: form.category.value,
     unitNo: form.unitNo.value,
@@ -174,6 +176,9 @@ ratesForm.addEventListener('submit', async (e) => {
     } catch (err) { showFormError(ratesForm, err); }
   });
 });
+
+// A new nipa hut is a day tour unit, a new room is an overnight unit (can be changed).
+form.type.addEventListener('change', () => { form.stayOptions.value = form.type.value === 'room' ? 'overnight' : 'day'; });
 
 (async function init() {
   await requireUser(['owner']);
