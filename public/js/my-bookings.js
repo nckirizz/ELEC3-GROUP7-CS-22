@@ -24,7 +24,7 @@ function showBanner(text, tone = 'sea') {
 
 function picture(b) {
   const name = slug(b.cottageCategory);
-  return `<img src="/img/cottages/${name}.jpg" data-fallbacks="/img/cottages/${name}.svg /img/cottages/default-${b.cottageType}.svg" alt=""
+  return `<img src="${escapeHtml(b.cottageImage || `/img/cottages/${name}.svg`)}" alt=""
     class="h-40 w-full object-cover sm:h-auto sm:w-56 sm:self-stretch" loading="lazy">`;
 }
 
@@ -396,23 +396,50 @@ editForm.addEventListener('submit', async (e) => {
   });
 });
 
+/**
+ * Real-time payment check after returning from Xendit. Asks OUR server
+ * (which asks Xendit) every 3 seconds until the payment is paid, failed or
+ * expired, then refreshes the booking cards. Xendit's webhook may also mark
+ * it paid in the meantime; either way the page updates by itself.
+ */
+async function watchPayment(paymentId, tries = 0) {
+  if (tries === 0) showBanner('Checking your payment with Xendit…');
+  try {
+    const { payment } = await api(`/payments/online/${paymentId}/verify`, { method: 'POST' });
+    if (payment.status === 'paid') {
+      showBanner(`Payment received: ${peso(payment.amount)} by ${payment.payerAccount || payment.methodName} (${payment.reference}). Your booking is confirmed.`);
+      load();
+      return;
+    }
+    if (payment.status === 'expired' || payment.status === 'failed') {
+      showBanner('The online payment did not go through. You can try again, or pay at the front desk on arrival.', 'red');
+      load();
+      return;
+    }
+    if (tries < 40) {
+      showBanner(`Waiting for Xendit to confirm your payment… (${(tries + 1) * 3}s)`);
+      setTimeout(() => watchPayment(paymentId, tries + 1), 3000);
+    } else {
+      showBanner('Xendit has not confirmed the payment yet. It will show here as soon as it does; you can refresh later.');
+    }
+  } catch (err) { showBanner(err.message, 'red'); }
+}
+
 /** After a checkout, ask OUR server for the payment result (never trust the redirect alone). */
 async function verifyReturn() {
   const params = new URLSearchParams(location.search);
   const paid = params.get('paid');
   if (params.get('failed')) showBanner('The online payment did not go through. You can try again, or pay at the front desk on arrival.', 'red');
   if (params.get('payfail')) showBanner('Your unit is reserved, but the online payment could not start. Try again below, or pay on arrival.', 'red');
-  if (params.get('new') && params.get('plan') === 'on_arrival') showBanner('Reserved! Pay at the front desk when you arrive (by 2 PM on your check-in day).');
+  if (params.get('new') && params.get('plan') === 'on_arrival') showBanner('Reserved! Pay at the front desk when you arrive (by 8 AM for a day tour, by 2 PM for an overnight stay).');
   else if (params.get('new') && !params.get('payfail')) showBanner('Booking saved!');
   if (params.get('welcome')) showBanner('Welcome to KuboStay! Your account is ready.');
-  if (paid) {
-    showBanner('Checking your payment…');
-    try {
-      const { payment } = await api(`/payments/online/${paid}/verify`, { method: 'POST' });
-      if (payment.status === 'paid') showBanner(`Payment received: ${peso(payment.amount)} by ${payment.payerAccount || payment.methodName} (${payment.reference}).`);
-      else showBanner(`Payment status: ${payment.status}. If you just paid, refresh in a minute.`);
-    } catch (err) { showBanner(err.message, 'red'); }
+  if (params.get('group')) {
+    showBanner(params.get('plan') === 'pay_now'
+      ? `Your ${params.get('group')} units are reserved together. Pay each unit's 30% with the Pay button on its card below.`
+      : `Your ${params.get('group')} units are reserved together. Pay at the front desk when you arrive.`);
   }
+  if (paid) watchPayment(paid);
   if ([...params.keys()].length) history.replaceState(null, '', location.pathname);
 }
 

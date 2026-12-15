@@ -38,12 +38,19 @@ export function onlineStatus(req, res) {
   res.json(payments.onlineStatus());
 }
 
+// Writes the activity line only once, for whichever check saw the payment first.
+function announce({ payment, justPaid }, actor) {
+  if (justPaid) emitBookingEvent('payment.online', { ref: payment.bookingRef }, actor, `${payment.method} ${payment.amount} (Xendit)`, { payment });
+}
+
 export async function verifyOnline(req, res) {
-  res.json({ payment: await payments.syncOnlinePayment(req.id) });
+  const result = await payments.syncOnlinePayment(req.id, req.user);
+  announce(result, req.user);
+  res.json({ payment: result.payment });
 }
 
 export async function xenditWebhook(req, res) {
-  const payment = await payments.handleXenditWebhook(req.get('x-callback-token'), req.body);
-  if (payment.status === 'paid') emitBookingEvent('payment.online', { ref: payment.bookingRef }, null, `xendit ${payment.amount}`, { payment });
-  res.json({ received: true, status: payment.status });
+  const result = await payments.handleXenditWebhook(req.get('x-callback-token'), req.body);
+  announce(result, null);
+  res.json({ received: true, status: result.payment.status });
 }

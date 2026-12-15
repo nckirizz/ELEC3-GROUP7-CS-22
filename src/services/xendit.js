@@ -54,8 +54,8 @@ class XenditService {
   }
 
   /** Creates a hosted checkout invoice. The amount must come from our database. */
-  async createInvoice({ externalId, amount, description, payerEmail, successUrl, failureUrl }) {
-    return this.#request('POST', '/v2/invoices', {
+  async createInvoice({ externalId, amount, description, payerEmail, successUrl, failureUrl, paymentMethods }) {
+    const body = {
       external_id: externalId,
       amount,
       currency: 'PHP',
@@ -64,7 +64,16 @@ class XenditService {
       success_redirect_url: successUrl,
       failure_redirect_url: failureUrl,
       invoice_duration: 3600,
-    });
+    };
+    if (paymentMethods && paymentMethods.length) {
+      try {
+        // Open Xendit's page on the method the guest picked on our site
+        return await this.#request('POST', '/v2/invoices', { ...body, payment_methods: paymentMethods });
+      } catch {
+        // That channel is not available on this Xendit account: show all methods instead
+      }
+    }
+    return this.#request('POST', '/v2/invoices', body);
   }
 
   async getInvoice(invoiceId) {
