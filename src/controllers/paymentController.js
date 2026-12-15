@@ -1,3 +1,4 @@
+import * as wallets from '../services/walletService.js';
 import * as payments from '../services/paymentService.js';
 import { emitBookingEvent } from '../services/events.js';
 
@@ -53,4 +54,21 @@ export async function xenditWebhook(req, res) {
   const result = await payments.handleXenditWebhook(req.get('x-callback-token'), req.body);
   announce(result, null);
   res.json({ received: true, status: result.payment.status });
+}
+
+// ---------- GCash / Maya QR accounts (real money, checked by the front desk) ----------
+
+export function accounts(req, res) {
+  res.json({ accounts: wallets.listAccounts() });
+}
+
+export function accountQr(req, res) {
+  const { mime, bytes } = wallets.qrImage(req.params.wallet);
+  res.set('Content-Type', mime);
+  res.set('Cache-Control', 'public, max-age=86400'); // the URL changes when the owner uploads a new QR
+  res.send(bytes);
+}
+
+export function updateAccounts(req, res) {
+  res.json({ accounts: wallets.updateAccounts(req.body) });
 }

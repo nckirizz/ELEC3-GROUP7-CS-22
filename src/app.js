@@ -33,7 +33,7 @@ export function createApp() {
     }),
   );
   // 2. Built-in middleware: JSON bodies
-  app.use(express.json({ limit: '4mb' })); // room for a payment-proof screenshot (checked to 2.5 MB)
+  app.use(express.json({ limit: '6mb' })); // room for a payment-proof screenshot (checked to 2.5 MB) or two QR pictures (1.5 MB each)
   app.use(cookieParser());
   // 3. Custom middleware: who is logged in, and a request log
   app.use(loadUser);
