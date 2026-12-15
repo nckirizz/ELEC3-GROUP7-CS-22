@@ -355,6 +355,7 @@ function openNewBooking(cottageId, date = today) {
   newForm.checkIn.min = today;
   newForm.checkOut.value = addDays(date, 1);
   if (cottageId) newForm.cottageId.value = String(cottageId);
+  newForm.cottageId.dispatchEvent(new Event('change'));
   document.getElementById('existing-guest').classList.remove('hidden');
   document.getElementById('walkin-guest').classList.add('hidden');
   updateQuote();
@@ -380,6 +381,11 @@ function updateQuote() {
     } catch (err) { box.innerHTML = `<span class="text-red-700">${escapeHtml(err.message)}</span>`; }
   }, 200);
 }
+// Picking a unit sets its stay type: nipa huts are day tours, rooms are overnight.
+newForm.cottageId.addEventListener('change', () => {
+  const unit = cottages.find((c) => String(c.id) === newForm.cottageId.value);
+  if (unit && unit.stayOptions && unit.stayOptions !== 'both') newForm.stayType.value = unit.stayOptions;
+});
 newForm.addEventListener('change', updateQuote);
 
 newForm.addEventListener('submit', async (e) => {
@@ -415,9 +421,30 @@ newForm.addEventListener('submit', async (e) => {
   });
 });
 
+/** Owner's income strip: this month, this year and last year, from the monthly report. */
+async function loadOwnerIncome() {
+  const box = document.getElementById('owner-income');
+  try {
+    const m = await api('/reports/monthly');
+    const month = m.months.find((x) => x.month === todayManila().slice(0, 7));
+    const now = m.thisMonth ?? 0;
+    const monthName = month ? month.name : 'This month';
+    const cell = (label, value, sub) => `<div><p class="text-xs font-semibold uppercase tracking-wide text-slate-500">${label}</p><p class="font-display text-xl font-bold text-sea-900">${value}</p>${sub ? `<p class="text-xs text-slate-500">${sub}</p>` : ''}</div>`;
+    box.innerHTML = [
+      cell(`Income · ${monthName}`, peso(now), 'Received so far'),
+      cell(`Income · ${m.year}`, peso(m.total), 'This year so far'),
+      cell(`Income · ${m.year - 1}`, peso(m.lastYearTotal), 'Last year'),
+      '<div class="flex items-center text-sm font-semibold text-sea-700 sm:justify-end">Monthly report →</div>',
+    ].join('');
+    box.classList.remove('hidden');
+    box.classList.add('grid');
+  } catch { /* not an owner, or reports unavailable: keep it hidden */ }
+}
+
 (async function init() {
-  await requireUser(['owner', 'staff']);
+  const user = await requireUser(['owner', 'staff']);
   renderNav();
+  if (user.role === 'owner') loadOwnerIncome();
   cottages = (await api('/cottages')).cottages;
   newForm.cottageId.innerHTML = cottageOptions(cottages, null, (c) => `No. ${c.unitNo} · ${c.capacity} pax · ${peso(c.dayRate)}/${peso(c.overnightRate)}`);
   initTools({ openDetail, openNewBooking, refreshAll });
