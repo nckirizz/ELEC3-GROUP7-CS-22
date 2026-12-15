@@ -63,12 +63,23 @@ function submitProof(actor, bookingId, body = {}) {
   if (!Number.isInteger(amount) || amount < 1) throw new ValidationError('Enter the amount you sent', { field: 'amount' });
   if (amount > balance) throw new ValidationError(`The balance is only ₱${balance}`, { field: 'amount' });
   const method = requireOneOf(body, 'method', 'Payment method', ['gcash', 'maya', 'bank']);
-  const reference = requireString(body, 'reference', 'Reference number', { min: 4, max: 40 });
+  let reference = requireString(body, 'reference', 'Reference number', { min: 4, max: 40 });
+  if (method === 'gcash') {
+    // A GCash reference number has 13 digits (spaces are fine: "1009 876 543210")
+    const digits = reference.replace(/\s/g, '');
+    if (!/^\d{13}$/.test(digits)) throw new ValidationError('A GCash reference number has 13 digits. Copy it from your GCash receipt.', { field: 'reference' });
+    reference = `${digits.slice(0, 4)} ${digits.slice(4, 7)} ${digits.slice(7)}`;
+  }
   const { mime, bytes } = readImage(body.image);
   const db = getDb();
   if (db.prepare("SELECT id FROM payment_proofs WHERE booking_id = ? AND status = 'pending'").get(bookingId)) {
     throw new ConflictError('You already sent a proof that is waiting for the front desk');
   }
+  // One receipt pays one time: the same reference cannot be sent again
+  const compact = reference.replace(/\s/g, '');
+  const reused = db.prepare("SELECT id FROM payment_proofs WHERE method = ? AND replace(reference, ' ', '') = ? AND status != 'rejected'").get(method, compact)
+    || db.prepare("SELECT id FROM payments WHERE method = ? AND replace(reference, ' ', '') = ? AND status = 'paid'").get(method, compact);
+  if (reused) throw new ConflictError('This reference number was already used for a payment', { field: 'reference' });
   const id = db.prepare('INSERT INTO payment_proofs (booking_id, amount, method, reference, image, mime) VALUES (?, ?, ?, ?, ?, ?)')
     .run(bookingId, amount, method, reference, bytes, mime).lastInsertRowid;
   return { proof: getProof(id), booking: getBookingById(bookingId) };
@@ -118,5 +129,5 @@ function rejectProof(actor, id, body = {}) {
 }
 
 export {
-  submitProof, listProofsForBooking, pendingProofs, proofImage, approveProof, rejectProof, getProof,
+  readImage, submitProof, listProofsForBooking, pendingProofs, proofImage, approveProof, rejectProof, getProof,
 };

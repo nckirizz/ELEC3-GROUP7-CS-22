@@ -154,14 +154,11 @@
             <label class="flex cursor-pointer gap-3">
               <input type="radio" name="paymentPlan" value="pay_now" class="mt-1 accent-sea-700" checked>
               <span>
-                <b class="block text-sm">Pay 30% now, cashless <span class="help-tip" tabindex="0" role="img" aria-label="Confirms your unit right away. The rest is paid at the resort." data-tip="Confirms your unit right away. The rest is paid at the resort.">?</span></b>
+                <b class="block text-sm">Pay 30% now, cashless <span class="help-tip" tabindex="0" role="img" aria-label="Pay the 30% down payment now with GCash, Maya or card. The rest is paid at the resort." data-tip="Pay the 30% down payment now with GCash, Maya or card. The rest is paid at the resort.">?</span></b>
               </span>
             </label>
-            <div class="mt-2 flex flex-wrap gap-1.5 pl-7" role="radiogroup" aria-label="Payment method">
-              <label class="cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold has-checked:border-sea-700 has-checked:bg-sea-700 has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-sea-500"><input type="radio" name="method" value="gcash" class="sr-only" checked>GCash</label>
-              <label class="cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold has-checked:border-sea-700 has-checked:bg-sea-700 has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-sea-500"><input type="radio" name="method" value="maya" class="sr-only">Maya</label>
-              <label class="cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold has-checked:border-sea-700 has-checked:bg-sea-700 has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-sea-500"><input type="radio" name="method" value="card" class="sr-only">Card</label>
-            </div>
+            <div id="pay-methods" class="mt-2 flex flex-wrap gap-1.5 pl-7" role="radiogroup" aria-label="Payment method"></div>
+            <p id="pay-method-note" class="mt-2 pl-7 text-xs text-slate-600"></p>
           </div>
           <label class="flex cursor-pointer gap-3 rounded-xl border border-slate-300 p-3 has-checked:border-sea-600 has-checked:bg-sea-50">
             <input type="radio" name="paymentPlan" value="on_arrival" class="mt-1 accent-sea-700">

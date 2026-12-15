@@ -76,8 +76,31 @@ const proofForm = document.getElementById('proof-form');
 const cancelDialog = document.getElementById('cancel-dialog');
 const cancelForm = document.getElementById('cancel-form');
 let current = null;
+let wallets = []; // the resort's GCash / Maya accounts (QR, name, number)
+let payAfterLoad = null; // open the QR right after booking
 
 /** Shows the latest proof and cancellation request on each card. */
+// Proofs waiting for the front desk: checked every 10 seconds, so the page
+// updates by itself once the payment is approved or rejected.
+const waitingProofs = new Map(); // proof id -> booking id
+let proofTimer = null;
+
+async function checkWaitingProofs() {
+  proofTimer = null;
+  for (const [proofId, bookingId] of waitingProofs) {
+    const { proofs } = await api(`/bookings/${bookingId}/proofs`).catch(() => ({ proofs: [] }));
+    const proof = proofs.find((p) => p.id === proofId);
+    if (proof && proof.status !== 'pending') {
+      waitingProofs.delete(proofId);
+      if (proof.status === 'approved') showBanner(`Payment approved: ${peso(proof.amount)} by ${{ gcash: 'GCash', maya: 'Maya', bank: 'bank transfer' }[proof.method] || proof.method} (Ref. ${proof.reference}). Your booking is confirmed.`);
+      else showBanner(`Your receipt was not accepted: ${proof.note || 'please check it and send it again.'}`, 'red');
+      load();
+      return;
+    }
+  }
+  if (waitingProofs.size) proofTimer = setTimeout(checkWaitingProofs, 10000);
+}
+
 async function loadRequests(shown) {
   await Promise.all(shown.filter((b) => b.status !== 'checked_out').map(async (b) => {
     const box = list.querySelector(`[data-requests-box="${b.id}"]`);
@@ -88,6 +111,7 @@ async function loadRequests(shown) {
     ]);
     const parts = [];
     const proof = proofs[0];
+    if (proof?.status === 'pending') waitingProofs.set(proof.id, b.id);
     if (proof?.status === 'pending') parts.push(`<p class="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">🕑 Payment proof of ${peso(proof.amount)} sent. Waiting for the front desk to check it.</p>`);
     if (proof?.status === 'rejected') parts.push(`<p class="rounded-lg bg-red-50 p-2 text-sm text-red-800">Your payment proof was not accepted: ${escapeHtml(proof.note || '')}</p>`);
     if (proof?.status === 'approved' && b.status !== 'cancelled') parts.push(`<p class="rounded-lg bg-emerald-50 p-2 text-sm text-emerald-800">✓ Payment proof of ${peso(proof.amount)} approved.</p>`);
@@ -96,6 +120,7 @@ async function loadRequests(shown) {
     if (request?.status === 'declined') parts.push(`<p class="rounded-lg bg-red-50 p-2 text-sm text-red-800">Cancellation request declined: ${escapeHtml(request.note || '')}</p>`);
     box.innerHTML = parts.join('');
   }));
+  if (waitingProofs.size && !proofTimer) proofTimer = setTimeout(checkWaitingProofs, 10000);
 }
 
 proofForm.image.addEventListener('change', () => {
@@ -126,7 +151,7 @@ proofForm.addEventListener('submit', async (e) => {
         body: { method: proofForm.method.value, amount: Number(proofForm.amount.value), reference: proofForm.reference.value, image: await readFile(file) },
       });
       proofDialog.close();
-      toast('Proof sent. The front desk will check it soon.');
+      showBanner('Receipt sent! The front desk is checking it against the account. This page updates by itself when it is approved.');
       load();
     } catch (err) { showFormError(proofForm, err); }
   });
@@ -147,14 +172,66 @@ cancelForm.addEventListener('submit', async (e) => {
 
 for (const d of [proofDialog, cancelDialog]) d.querySelector('[data-close]').addEventListener('click', () => d.close());
 
-async function openProof(id) {
+/** Amount the guest should send now: the rest of the 30% while pending, otherwise the balance. */
+function amountDue(b) {
+  return b.status === 'pending' ? b.downPaymentRequired - b.amountPaid : b.balance;
+}
+
+/** Step 1 of the dialog: the resort's QR, name and number, and the exact amount to send. */
+function renderPayTo() {
+  const method = proofForm.method.value;
+  const account = wallets.find((w) => w.wallet === method);
+  const due = amountDue(current);
+  const label = { gcash: 'GCash', maya: 'Maya', bank: 'bank transfer' }[method];
+  document.getElementById('proof-title').textContent = method === 'bank' ? 'Pay by bank transfer' : `Pay with ${label}`;
+  document.getElementById('pf-ref-hint').textContent = method === 'gcash'
+    ? 'The 13-digit Ref. No. at the bottom of your GCash receipt.'
+    : 'The reference number on your receipt.';
+  const box = document.getElementById('pay-to');
+  const step = '<span class="mr-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-sea-700 text-xs text-white">1</span>';
+  if (!account || !account.ready) {
+    box.innerHTML = `<p class="text-sm font-semibold">${step} Send ${peso(due)}</p>
+      <p class="mt-2 text-sm text-slate-600">${method === 'bank' ? 'Ask the front desk for the bank account details, then send your receipt below.' : `The resort has not added its ${label} account yet. Choose another way, or pay at the front desk on arrival.`}</p>`;
+    return;
+  }
+  box.innerHTML = `
+    <p class="text-sm font-semibold">${step} Scan with your ${label} app and pay</p>
+    <div class="mt-3 flex flex-col items-center gap-4 sm:flex-row sm:items-start">
+      ${account.qrUrl
+        ? `<img src="${account.qrUrl}" alt="${label} QR code of ${escapeHtml(account.name)}" class="h-56 w-56 shrink-0 rounded-xl border border-sand-200 bg-white object-contain p-2">`
+        : ''}
+      <dl class="w-full space-y-2 text-sm">
+        <div><dt class="text-xs uppercase tracking-wide text-slate-500">Amount to send</dt><dd class="font-display text-3xl font-bold text-sea-900">${peso(due)}</dd></div>
+        <div><dt class="text-xs uppercase tracking-wide text-slate-500">Account name</dt><dd class="font-semibold">${escapeHtml(account.name)}</dd></div>
+        ${account.number ? `<div><dt class="text-xs uppercase tracking-wide text-slate-500">${label} number</dt><dd class="flex items-center gap-2 font-mono font-semibold">${escapeHtml(account.number)} <button type="button" class="btn-ghost btn-sm" data-copy="${escapeHtml(account.number.replace(/\s/g, ''))}">Copy</button></dd></div>` : ''}
+        <div><dt class="text-xs uppercase tracking-wide text-slate-500">Message (optional)</dt><dd class="font-mono">${escapeHtml(current.ref)}</dd></div>
+      </dl>
+    </div>
+    <p class="mt-3 text-xs text-slate-600">${account.qrUrl ? `Open ${label} → <b>Pay QR</b> → scan this code (or save it and upload it from your gallery).` : `Open ${label} → <b>Send Money</b> → enter the number above.`} Check that the name matches before you pay.</p>`;
+}
+
+document.getElementById('pay-to').addEventListener('click', async (e) => {
+  const copy = e.target.closest('[data-copy]');
+  if (!copy) return;
+  try { await navigator.clipboard.writeText(copy.dataset.copy); toast('Number copied'); } catch { /* clipboard blocked: the number is still on screen */ }
+});
+
+proofForm.addEventListener('change', (e) => {
+  if (e.target.name === 'method') renderPayTo();
+});
+
+async function openProof(id, method) {
   current = bookings.find((b) => String(b.id) === String(id));
+  if (!current) return;
   proofForm.reset();
   clearFormError(proofForm);
   document.getElementById('pf-preview').classList.add('hidden');
   document.getElementById('proof-ref').textContent = current.ref;
-  proofForm.amount.value = current.status === 'pending' ? current.downPaymentRequired - current.amountPaid : current.balance;
+  const firstReady = wallets.find((w) => w.ready)?.wallet || 'gcash';
+  proofForm.querySelector(`input[name="method"][value="${method || firstReady}"]`).checked = true;
+  proofForm.amount.value = amountDue(current);
   proofForm.amount.max = current.balance;
+  renderPayTo();
   proofDialog.showModal();
 }
 
@@ -269,7 +346,7 @@ function card(b) {
         ${editable ? `<button class="btn-ghost btn-sm" data-edit="${b.id}">Change dates</button>` : ''}
         ${editable && b.amountPaid === 0 ? `<button class="btn-danger btn-sm" data-cancel="${b.id}">Cancel booking</button>` : ''}
         ${['pending', 'confirmed'].includes(b.status) && b.amountPaid > 0 ? `<button class="btn-ghost btn-sm text-red-700!" data-request-cancel="${b.id}">Request cancellation</button>` : ''}
-        ${['pending', 'confirmed', 'checked_in'].includes(b.status) && b.balance > 0 ? `<button class="btn-ghost btn-sm" data-proof="${b.id}">Send payment proof</button>` : ''}
+        ${['pending', 'confirmed', 'checked_in'].includes(b.status) && b.balance > 0 ? (wallets.some((w) => w.ready) ? `<button class="${b.status === 'pending' ? 'btn-primary' : 'btn-ghost'} btn-sm" data-proof="${b.id}">Pay with GCash / Maya QR</button>` : `<button class="btn-ghost btn-sm" data-proof="${b.id}">Send payment proof</button>`) : ''}
         ${b.status !== 'cancelled' ? `<a class="btn-ghost btn-sm" href="/receipt.html?booking=${b.id}">${['confirmed', 'checked_in', 'checked_out'].includes(b.status) ? 'Receipt &amp; QR code' : 'Receipt'}</a>` : ''}
         <button class="btn-ghost btn-sm" data-payments="${b.id}" aria-expanded="false">Payment history</button>
       </div>
@@ -440,6 +517,10 @@ async function verifyReturn() {
       : `Your ${params.get('group')} units are reserved together. Pay at the front desk when you arrive.`);
   }
   if (paid) watchPayment(paid);
+  if (params.get('pay')) {
+    payAfterLoad = { id: params.get('pay'), wallet: params.get('wallet') };
+    showBanner('Your unit is reserved. Pay the 30% down payment with the QR to confirm it.');
+  }
   if ([...params.keys()].length) history.replaceState(null, '', location.pathname);
 }
 
@@ -447,7 +528,11 @@ async function verifyReturn() {
   const user = await requireUser(['guest']);
   renderNav();
   document.getElementById('hello').textContent = `Hi, ${user.firstName || user.name.split(' ')[0]}`;
-  online = await api('/payments/online/status').catch(() => ({ enabled: false, mode: 'off', methods: [] }));
+  [online, { accounts: wallets }] = await Promise.all([
+    api('/payments/online/status').catch(() => ({ enabled: false, mode: 'off', methods: [] })),
+    api('/payments/accounts').catch(() => ({ accounts: [] })),
+  ]);
   await verifyReturn();
-  load();
+  await load();
+  if (payAfterLoad) openProof(payAfterLoad.id, payAfterLoad.wallet);
 })();

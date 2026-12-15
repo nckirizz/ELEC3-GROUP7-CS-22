@@ -101,8 +101,9 @@ describe('payment proof', () => {
   test('guest sends a screenshot; desk approves it and it becomes a payment', async () => {
     const guest = await loginAs(base, 'guest');
     const { body } = await book(guest);
-    const sent = await guest.post(`/api/bookings/${body.booking.id}/proofs`, { amount: 1080, method: 'gcash', reference: '1234567890', image: PNG });
+    const sent = await guest.post(`/api/bookings/${body.booking.id}/proofs`, { amount: 1080, method: 'gcash', reference: '1009876543210', image: PNG });
     assert.equal(sent.status, 201);
+    assert.equal(sent.body.proof.reference, '1009 876 543210'); // written the way GCash shows it
     assert.equal(sent.body.proof.status, 'pending');
     const img = await fetch(`${base}${sent.body.proof.imageUrl}`, { headers: { cookie: guest.cookie } });
     assert.equal(img.headers.get('content-type'), 'image/png');
@@ -112,7 +113,7 @@ describe('payment proof', () => {
     const ok = await staff.post(`/api/proofs/${sent.body.proof.id}/approve`, {});
     assert.equal(ok.status, 200);
     assert.equal(ok.body.booking.status, 'confirmed');
-    assert.equal(ok.body.payment.reference, '1234567890');
+    assert.equal(ok.body.payment.reference, '1009 876 543210');
     assert.equal((await staff.post(`/api/proofs/${sent.body.proof.id}/approve`, {})).status, 409);
   });
 
@@ -130,6 +131,48 @@ describe('payment proof', () => {
     const rejected = await staff.post(`/api/proofs/${first.body.proof.id}/reject`, { note: 'Amount not received' });
     assert.equal(rejected.body.proof.status, 'rejected');
     assert.equal((await (await loginAs(base, 'guest2')).get(`/api/proofs/${first.body.proof.id}/image`)).status, 403);
+  });
+});
+
+describe('pay by GCash / Maya QR (real money, checked by the front desk)', () => {
+  test('owner sets the GCash QR, name and number; guests see them; only the owner can change them', async () => {
+    const before = await fetch(`${base}/api/payments/accounts`).then((r) => r.json());
+    assert.equal(before.accounts.find((a) => a.wallet === 'gcash').ready, false);
+
+    const owner = await loginAs(base, 'owner');
+    const saved = await owner.put('/api/payments/accounts', { gcash: { name: 'Juan D.', number: '+639171234567', qr: PNG } });
+    assert.equal(saved.status, 200);
+    const gcash = saved.body.accounts.find((a) => a.wallet === 'gcash');
+    assert.equal(gcash.number, '0917 123 4567');
+    assert.equal(gcash.ready, true);
+    const qr = await fetch(`${base}${gcash.qrUrl}`);
+    assert.equal(qr.headers.get('content-type'), 'image/png');
+
+    assert.equal((await owner.put('/api/payments/accounts', { gcash: { name: 'Juan', number: '12345' } })).status, 400);
+    assert.equal((await owner.put('/api/payments/accounts', { gcash: { name: 'Juan', qr: 'data:image/png;base64,aGVsbG8=' } })).status, 400);
+    assert.equal((await (await loginAs(base, 'staff')).put('/api/payments/accounts', { gcash: { name: 'X' } })).status, 403);
+    assert.equal((await fetch(`${base}/api/payments/accounts/paypal/qr`)).status, 404);
+
+    // Removing the QR keeps the account usable by number
+    const removed = await owner.put('/api/payments/accounts', { gcash: { name: 'Juan D.', number: '09171234567', qr: null } });
+    assert.equal(removed.body.accounts.find((a) => a.wallet === 'gcash').hasQr, false);
+  });
+
+  test('a GCash reference needs 13 digits, and one receipt cannot pay twice', async () => {
+    const guest = await loginAs(base, 'guest');
+    const { body } = await book(guest);
+    const url = `/api/bookings/${body.booking.id}/proofs`;
+    assert.equal((await guest.post(url, { amount: 500, method: 'gcash', reference: '12345', image: PNG })).status, 400);
+    const sent = await guest.post(url, { amount: 500, method: 'gcash', reference: '5012 345 678901', image: PNG });
+    assert.equal(sent.status, 201);
+    const staff = await loginAs(base, 'staff');
+    assert.equal((await staff.post(`/api/proofs/${sent.body.proof.id}/approve`, {})).status, 200);
+
+    // Same receipt on another booking (even typed without spaces): refused
+    const second = await book(guest, { cottageId: cottages.room, guests: 2 });
+    const again = await guest.post(`/api/bookings/${second.body.booking.id}/proofs`, { amount: 500, method: 'gcash', reference: '5012345678901', image: PNG });
+    assert.equal(again.status, 409);
+    assert.match(again.body.error, /already used/);
   });
 });
 

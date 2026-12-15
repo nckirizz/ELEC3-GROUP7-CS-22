@@ -177,6 +177,69 @@ ratesForm.addEventListener('submit', async (e) => {
   });
 });
 
+// ---------- payment accounts (GCash / Maya QR) ----------
+const accountsForm = document.getElementById('accounts-form');
+
+const readDataUrl = (file) => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(reader.result);
+  reader.onerror = () => reject(new Error('Could not read the file'));
+  reader.readAsDataURL(file);
+});
+
+async function loadAccounts() {
+  const { accounts } = await api('/payments/accounts');
+  for (const a of accounts) {
+    accountsForm[`${a.wallet}Name`].value = a.name;
+    accountsForm[`${a.wallet}Number`].value = a.number;
+    accountsForm[`${a.wallet}Qr`].value = '';
+    accountsForm[`${a.wallet}Remove`].checked = false;
+    const preview = document.getElementById(`${a.wallet}-qr-preview`);
+    preview.classList.toggle('hidden', !a.qrUrl);
+    if (a.qrUrl) preview.src = a.qrUrl;
+    document.getElementById(`${a.wallet}-remove-row`).classList.toggle('hidden', !a.qrUrl);
+    document.getElementById(`${a.wallet}-remove-row`).classList.toggle('flex', Boolean(a.qrUrl));
+    const status = document.getElementById(`${a.wallet}-status`);
+    status.textContent = a.ready ? '● Guests can pay with this' : '○ Not set up';
+    status.className = `text-xs font-semibold ${a.ready ? 'text-emerald-700' : 'text-slate-500'}`;
+  }
+}
+
+for (const wallet of ['gcash', 'maya']) {
+  accountsForm[`${wallet}Qr`].addEventListener('change', async () => {
+    const file = accountsForm[`${wallet}Qr`].files[0];
+    if (!file) return;
+    const preview = document.getElementById(`${wallet}-qr-preview`);
+    preview.src = await readDataUrl(file); // a data: URL, allowed by the page's security policy
+    preview.classList.remove('hidden');
+  });
+}
+
+accountsForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearFormError(accountsForm);
+  const body = {};
+  for (const wallet of ['gcash', 'maya']) {
+    const file = accountsForm[`${wallet}Qr`].files[0];
+    if (file && file.size > 1.5 * 1024 * 1024) {
+      showFormError(accountsForm, { message: 'The QR picture must be 1.5 MB or smaller', body: { details: { field: `${wallet}Qr` } } });
+      return;
+    }
+    body[wallet] = {
+      name: accountsForm[`${wallet}Name`].value,
+      number: accountsForm[`${wallet}Number`].value,
+      ...(file ? { qr: await readDataUrl(file) } : accountsForm[`${wallet}Remove`].checked ? { qr: null } : {}),
+    };
+  }
+  await withBusy(accountsForm.querySelector('[type=submit]'), 'Saving…', async () => {
+    try {
+      await api('/payments/accounts', { method: 'PUT', body });
+      toast('Payment accounts saved. Guests see them when they pay.');
+      loadAccounts();
+    } catch (err) { showFormError(accountsForm, err); }
+  });
+});
+
 // A new nipa hut is a day tour unit, a new room is an overnight unit (can be changed).
 form.type.addEventListener('change', () => { form.stayOptions.value = form.type.value === 'room' ? 'overnight' : 'day'; });
 
@@ -185,4 +248,5 @@ form.type.addEventListener('change', () => { form.stayOptions.value = form.type.
   renderNav();
   load();
   loadRates();
+  loadAccounts();
 })();
