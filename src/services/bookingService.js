@@ -2,6 +2,7 @@
 // down payments, check-in and check-out.
 
 import crypto from 'node:crypto';
+import { cottageImageUrl } from '../utils/images.js';
 import { getDb } from '../db/index.js';
 import { Booking } from '../models/Booking.js';
 import { quoteStay, checkStayDates } from './pricing.js';
@@ -48,6 +49,7 @@ function toJson(row) {
     cottageType: row.cottage_type,
     cottageCategory: row.cottage_category || row.cottage_name,
     cottageUnitNo: row.cottage_unit_no,
+    cottageImage: cottageImageUrl(row.cottage_category || row.cottage_name, row.cottage_type),
     paymentPlan: row.payment_plan || 'pay_now',
     checkIn: row.check_in,
     checkOut: row.check_out,
@@ -109,11 +111,20 @@ function getCottageOrFail(cottageId) {
   return cottage;
 }
 
-/** Rooms are for sleeping: they are booked overnight only. Nipa huts allow day tours too. */
+/** Each unit says which stays it takes: nipa huts 'day' (day tour), rooms 'overnight', or 'both'. */
+function stayAllowed(cottage, stayType) {
+  const options = cottage.stay_options || 'both';
+  return options === 'both' || options === stayType;
+}
+
+function stayMessage(cottage) {
+  return cottage.stay_options === 'day'
+    ? 'Nipa huts are for day tours only (8 AM to 5 PM). For an overnight stay, choose a room (Silid).'
+    : 'Rooms are for overnight stays only (2 PM to 12 noon the next day). For a day tour, choose a nipa hut (Kubo).';
+}
+
 function checkStayTypeFor(cottage, stayType) {
-  if (cottage.type === 'room' && stayType === 'day') {
-    throw new ValidationError('Rooms are for overnight stays only (2 PM to 12 noon the next day). Choose Overnight, or a nipa hut for a day tour.', { field: 'stayType' });
-  }
+  if (!stayAllowed(cottage, stayType)) throw new ValidationError(stayMessage(cottage), { field: 'stayType' });
 }
 
 function checkDateWindow(checkIn, today = todayInManila()) {
@@ -140,13 +151,14 @@ async function searchAvailability({ checkIn, checkOut, stayType, guests = 1 }) {
   const cottages = getDb().prepare('SELECT * FROM cottages WHERE is_active = 1 ORDER BY type, capacity, category, unit_no').all();
   return cottages.map((cottage) => {
     const fitsGroup = cottage.capacity >= guests;
-    const fitsStay = !(cottage.type === 'room' && stayType === 'day');
+    const fitsStay = stayAllowed(cottage, stayType);
     const free = isAvailable(cottage.id, checkIn, checkOut);
     return {
       id: cottage.id,
       code: cottage.code,
       name: cottage.name,
       category: cottage.category || cottage.name,
+      imageUrl: cottageImageUrl(cottage.category || cottage.name, cottage.type),
       unitNo: cottage.unit_no,
       type: cottage.type,
       capacity: cottage.capacity,
@@ -154,10 +166,98 @@ async function searchAvailability({ checkIn, checkOut, stayType, guests = 1 }) {
       dayRate: cottage.day_rate,
       overnightRate: cottage.overnight_rate,
       available: free && fitsGroup && fitsStay,
-      reason: !fitsStay ? 'Rooms are for overnight stays only' : !fitsGroup ? `Fits up to ${cottage.capacity} guests` : !free ? 'Already booked for these dates' : null,
+      stayOptions: cottage.stay_options || 'both',
+      free,
+      fitsStay,
+      reason: !fitsStay ? (cottage.stay_options === 'day' ? 'Nipa huts are for day tours only' : 'Rooms are for overnight stays only') : !fitsGroup ? `Fits up to ${cottage.capacity} guests` : !free ? 'Already booked for these dates' : null,
       quote: quoteStay({ cottage, checkIn, checkOut, stayType, guests, holidays }),
     };
   });
+}
+
+/**
+ * When no single free unit fits the whole group, suggest 2 or 3 free units
+ * that fit everyone together. Fewer units first, then the lower price, then
+ * fewer empty places. Returns up to 3 suggestions.
+ */
+function suggestGroups(results, guests, max = 3) {
+  const pool = results.filter((c) => c.free && c.fitsStay);
+  if (!pool.length || results.some((c) => c.available)) return [];
+  const fee = pool[0].quote.feePerGuest || 0;
+  const combos = [];
+  for (let i = 0; i < pool.length; i += 1) {
+    for (let j = i + 1; j < pool.length; j += 1) {
+      combos.push([pool[i], pool[j]]);
+      for (let k = j + 1; k < pool.length; k += 1) combos.push([pool[i], pool[j], pool[k]]);
+    }
+  }
+  const seen = new Set();
+  return combos
+    .map((units) => ({ units, capacity: units.reduce((n, u) => n + u.capacity, 0) }))
+    .filter((c) => c.capacity >= guests)
+    .map((c) => ({ ...c, unitTotal: c.units.reduce((n, u) => n + u.quote.unitTotal, 0) }))
+    .sort((a, b) => a.units.length - b.units.length || a.unitTotal - b.unitTotal || a.capacity - b.capacity)
+    // Same mix of types (e.g. two Silid Pamilya + one Silid Aircon) is shown once.
+    .filter((c) => {
+      const key = c.units.map((u) => u.category).sort().join('+');
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, max)
+    .map((c) => {
+      // Fill the biggest units first, then the rest.
+      let left = guests;
+      const units = [...c.units].sort((a, b) => b.capacity - a.capacity).map((u) => {
+        const take = Math.min(u.capacity, left);
+        left -= take;
+        return { id: u.id, category: u.category, unitNo: u.unitNo, capacity: u.capacity, guests: take };
+      });
+      const total = c.unitTotal + fee * guests;
+      return { units, capacity: c.capacity, guests, total, downPayment: units.length ? Math.ceil(total * 0.3) : 0 };
+    });
+}
+
+/**
+ * Books 2 or 3 units for one group in one go: all are saved, or none are.
+ * body: { stayType, checkIn, checkOut, paymentPlan, notes, units: [{ cottageId, guests }] }
+ */
+async function createGroupBooking(actor, body) {
+  if (!Array.isArray(body.units) || body.units.length < 2 || body.units.length > 3) {
+    throw new ValidationError('Choose 2 or 3 units for a group booking', { field: 'units' });
+  }
+  const ids = body.units.map((u) => Number(u.cottageId));
+  if (new Set(ids).size !== ids.length) throw new ValidationError('The same unit is listed twice', { field: 'units' });
+  let guestId = actor.id;
+  if (actor.role !== 'guest') {
+    guestId = Number(body.guestId);
+    if (!getDb().prepare("SELECT id FROM users WHERE id = ? AND role = 'guest'").get(guestId)) throw new NotFoundError('Guest');
+  }
+  const plans = body.units.map((u) => {
+    const input = readBookingInput({ ...body, cottageId: u.cottageId, guests: u.guests });
+    const cottage = getCottageOrFail(input.cottageId);
+    if (!cottage.is_active) throw new ConflictError(`${cottage.name} is not open for booking`);
+    if (input.guests > cottage.capacity) throw new ValidationError(`${cottage.name} fits up to ${cottage.capacity} guests`, { field: 'units' });
+    checkStayTypeFor(cottage, input.stayType);
+    return { input, cottage };
+  });
+  const { checkIn, checkOut, stayType } = plans[0].input;
+  checkStayDates(checkIn, checkOut, stayType);
+  checkDateWindow(checkIn);
+  const holidays = await holidayService.getHolidaySet(checkIn, checkOut);
+  const db = getDb();
+  const groupNote = `Group booking (${plans.length} units, ${plans.reduce((n, p) => n + p.input.guests, 0)} guests)`;
+  const created = db.transaction(() => plans.map(({ input, cottage }) => {
+    if (!isAvailable(input.cottageId, checkIn, checkOut)) throw conflictError(input.cottageId, checkIn, checkOut);
+    const quote = quoteStay({ cottage, ...input, holidays });
+    const notes = [groupNote, input.notes].filter(Boolean).join(' · ');
+    return db.prepare(
+      `INSERT INTO bookings (ref, guest_id, cottage_id, check_in, check_out, stay_type, guests, total_amount, addons_total, notes, created_by, payment_plan)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+    ).run(newRef(), guestId, input.cottageId, checkIn, checkOut, stayType, input.guests, quote.total, notes, actor.id, input.paymentPlan).lastInsertRowid;
+  }))();
+  const bookings = created.map((id) => getBookingById(id));
+  return { bookings, total: bookings.reduce((n, b) => n + b.totalAmount, 0) };
 }
 
 function readBookingInput(body) {
@@ -450,6 +550,8 @@ export {
   searchAvailability,
   createBooking,
   getBookingById,
+  suggestGroups,
+  createGroupBooking,
   listAddons,
   readAddons,
   getBookingRow,

@@ -14,7 +14,9 @@ export async function search(req, res) {
   const stay = readStayQuery(req.query);
   const guests = req.query.guests ? Number(req.query.guests) : 1;
   if (!Number.isInteger(guests) || guests < 1) throw new ValidationError('Number of guests must be a whole number from 1');
-  res.json({ ...stay, guests, cottages: await bookings.searchAvailability({ ...stay, guests }) });
+  const cottages = await bookings.searchAvailability({ ...stay, guests });
+  // Too many people for one unit? Suggest 2 or 3 units that fit everyone together.
+  res.json({ ...stay, guests, cottages, groupSuggestions: bookings.suggestGroups(cottages, guests) });
 }
 
 export async function quote(req, res) {

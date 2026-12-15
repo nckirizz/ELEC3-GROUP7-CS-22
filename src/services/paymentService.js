@@ -19,6 +19,8 @@ const DESK_METHODS = ['cash', 'gcash', 'maya', 'card', 'bank'];
 const ONLINE_METHODS = ['gcash', 'maya', 'card'];
 const METHOD_NAMES = { cash: 'Cash', gcash: 'GCash', maya: 'Maya', card: 'Card', bank: 'Bank transfer', xendit: 'Online' };
 // Xendit's payment channel names -> ours
+// Our method names -> Xendit invoice payment_methods
+const XENDIT_METHODS = { gcash: ['GCASH'], maya: ['PAYMAYA'], card: ['CREDIT_CARD'] };
 const XENDIT_CHANNELS = { GCASH: 'gcash', PAYMAYA: 'maya', MAYA: 'maya', CREDIT_CARD: 'card', DEBIT_CARD: 'card' };
 
 /**
@@ -189,6 +191,7 @@ async function startOnlinePayment(actor, bookingId, baseUrl, body = {}) {
   const open = db.prepare("SELECT * FROM payments WHERE booking_id = ? AND method = 'xendit' AND status = 'pending'").get(bookingId);
   if (open && open.amount === amount) return { paymentId: open.id, checkoutUrl: open.checkout_url, amount, mode };
 
+  const chosen = ONLINE_METHODS.includes(body.method) ? body.method : null;
   const insert = db
     .prepare("INSERT INTO payments (booking_id, amount, method, source, kind, status) VALUES (?, ?, 'xendit', 'online', ?, 'pending')")
     .run(bookingId, amount, kind);
@@ -201,6 +204,7 @@ async function startOnlinePayment(actor, bookingId, baseUrl, body = {}) {
       payerEmail: row.guest_email,
       successUrl: `${baseUrl}/my-bookings.html?paid=${paymentId}`,
       failureUrl: `${baseUrl}/my-bookings.html?failed=${paymentId}`,
+      paymentMethods: chosen ? XENDIT_METHODS[chosen] : undefined,
     });
     db.prepare('UPDATE payments SET provider_invoice_id = ?, checkout_url = ? WHERE id = ?').run(invoice.id, invoice.invoice_url, paymentId);
     return { paymentId, checkoutUrl: invoice.invoice_url, amount, mode };
@@ -270,27 +274,34 @@ function simulateOnlinePayment(actor, paymentId, body = {}) {
  * Asks Xendit for the real invoice status and updates our records.
  * Used by both the webhook and the "I have paid" check after the redirect.
  */
-async function syncOnlinePayment(paymentId) {
+async function syncOnlinePayment(paymentId, actor = null) {
   const db = getDb();
   const payment = db.prepare("SELECT * FROM payments WHERE id = ? AND source = 'online'").get(paymentId);
   if (!payment) throw new NotFoundError('Online payment');
-  if (payment.status !== 'pending' || payment.method !== 'xendit') return getPayment(paymentId);
-  if (!payment.provider_invoice_id) throw new ConflictError('This payment has no Xendit invoice');
+  if (actor && actor.role === 'guest' && getBookingRow(payment.booking_id).guest_id !== actor.id) throw new ForbiddenError();
+  if (payment.status !== 'pending' || !payment.provider_invoice_id) return { payment: getPayment(paymentId), justPaid: false };
 
   const invoice = await xenditService.getInvoice(payment.provider_invoice_id);
   const status = String(invoice.status || '').toUpperCase();
+  let justPaid = false;
   if (status === 'PAID' || status === 'SETTLED') {
     db.transaction(() => {
-      const row = getBookingRow(payment.booking_id);
-      applyToBooking(db, row, payment.amount);
+      // The webhook and the guest's return to our site often arrive at the same
+      // moment. Only the first one may mark it paid, so the money is never
+      // added to the booking twice.
       const channel = XENDIT_CHANNELS[String(invoice.payment_channel || '').toUpperCase()] || 'xendit';
-      db.prepare("UPDATE payments SET status = 'paid', paid_at = datetime('now'), reference = ?, method = ? WHERE id = ?")
-        .run(`XN-${invoice.id}`, channel, paymentId);
+      const changed = db
+        .prepare("UPDATE payments SET status = 'paid', paid_at = datetime('now'), reference = ?, method = ? WHERE id = ? AND status = 'pending'")
+        .run(`XN-${invoice.id}`, channel, paymentId).changes;
+      if (changed === 1) {
+        applyToBooking(db, getBookingRow(payment.booking_id), payment.amount);
+        justPaid = true;
+      }
     })();
   } else if (status === 'EXPIRED') {
-    db.prepare("UPDATE payments SET status = 'expired' WHERE id = ?").run(paymentId);
+    db.prepare("UPDATE payments SET status = 'expired' WHERE id = ? AND status = 'pending'").run(paymentId);
   }
-  return getPayment(paymentId);
+  return { payment: getPayment(paymentId), justPaid };
 }
 
 /** Webhook: verify the callback token, then confirm with Xendit before marking paid. */

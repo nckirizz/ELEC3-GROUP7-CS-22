@@ -196,6 +196,7 @@ describe('refund policy set by the owner, and overnight-only rooms', () => {
   });
 
   test('rooms cannot be booked for a day tour; nipa huts can', async () => {
+    getDb().prepare("UPDATE cottages SET stay_options = 'overnight' WHERE id = ?").run(cottages.room);
     const guest = await loginAs(base, 'guest');
     const stay = weekdayStay();
     const room = await book(guest, { cottageId: cottages.room, guests: 2, stayType: 'day', checkIn: stay.checkIn, checkOut: undefined });
@@ -207,6 +208,52 @@ describe('refund policy set by the owner, and overnight-only rooms', () => {
     const listed = search.body.cottages.find((c) => c.id === cottages.room);
     assert.equal(listed.available, false);
     assert.match(listed.reason, /overnight/);
+  });
+});
+
+describe('day tours for nipa huts, overnight for rooms, and big groups', () => {
+  beforeEach(() => {
+    getDb().prepare("UPDATE cottages SET stay_options = 'day' WHERE id = ?").run(cottages.hut);
+    getDb().prepare("UPDATE cottages SET stay_options = 'overnight' WHERE id = ?").run(cottages.room);
+    // Two more rooms so a group can be split.
+    const add = getDb().prepare("INSERT INTO cottages (code, name, category, unit_no, type, capacity, day_rate, overnight_rate, stay_options) VALUES (?, ?, 'Silid Pamilya', ?, 'room', 4, 1800, 3500, 'overnight')");
+    add.run('SPM-01', 'Silid Pamilya No. 1', 1);
+    add.run('SPM-02', 'Silid Pamilya No. 2', 2);
+  });
+
+  test('a nipa hut cannot be booked overnight (400)', async () => {
+    const res = await book(await loginAs(base, 'guest'));
+    assert.equal(res.status, 400);
+    assert.match(res.body.error, /day tours only/);
+  });
+
+  test('a group bigger than any one unit gets 2 or 3 units suggested', async () => {
+    const stay = weekdayStay();
+    const q = new URLSearchParams({ stayType: 'overnight', guests: 8, ...stay });
+    const res = await client(base).get(`/api/availability?${q}`);
+    assert.equal(res.body.cottages.filter((c) => c.available).length, 0);
+    const best = res.body.groupSuggestions[0];
+    assert.equal(best.units.length, 2);
+    assert.ok(best.capacity >= 8);
+    assert.equal(best.units.reduce((n, u) => n + u.guests, 0), 8);
+    assert.ok(best.units.every((u) => u.guests <= u.capacity));
+    const small = await client(base).get(`/api/availability?${new URLSearchParams({ stayType: 'overnight', guests: 2, ...stay })}`);
+    assert.deepEqual(small.body.groupSuggestions, [], 'no suggestion when one unit is enough');
+  });
+
+  test('group booking saves all units together, or none when one is taken (409)', async () => {
+    const guest = await loginAs(base, 'guest');
+    const stay = weekdayStay();
+    const ids = getDb().prepare("SELECT id FROM cottages WHERE code IN ('SPM-01', 'SPM-02') ORDER BY code").all().map((r) => r.id);
+    const ok = await guest.post('/api/bookings/group', { stayType: 'overnight', ...stay, paymentPlan: 'on_arrival', units: [{ cottageId: ids[0], guests: 4 }, { cottageId: ids[1], guests: 4 }] });
+    assert.equal(ok.status, 201);
+    assert.equal(ok.body.bookings.length, 2);
+    assert.match(ok.body.bookings[0].notes, /Group booking \(2 units, 8 guests\)/);
+    const again = await guest.post('/api/bookings/group', { stayType: 'overnight', ...stay, units: [{ cottageId: cottages.room, guests: 2 }, { cottageId: ids[1], guests: 4 }] });
+    assert.equal(again.status, 409);
+    const roomBooked = getDb().prepare('SELECT COUNT(*) AS n FROM bookings WHERE cottage_id = ?').get(cottages.room).n;
+    assert.equal(roomBooked, 0, 'nothing was saved for the free room either');
+    assert.equal((await guest.post('/api/bookings/group', { stayType: 'overnight', ...stay, units: [{ cottageId: ids[0], guests: 4 }] })).status, 400);
   });
 });
 

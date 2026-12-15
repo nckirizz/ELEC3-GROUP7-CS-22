@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS cottages (
   overnight_rate INTEGER NOT NULL CHECK (overnight_rate >= 0),
   description    TEXT,
   is_active      INTEGER NOT NULL DEFAULT 1,
+  -- Which stays this unit takes: nipa huts 'day' (day tour), rooms 'overnight'.
+  stay_options   TEXT NOT NULL DEFAULT 'both' CHECK (stay_options IN ('day', 'overnight', 'both')),
   created_at     TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -256,6 +258,11 @@ function addMissingColumns(conn) {
     conn.exec('ALTER TABLE bookings ADD COLUMN refunded_amount INTEGER NOT NULL DEFAULT 0');
   }
   if (!columnsOf('activity').includes('actor_role')) conn.exec('ALTER TABLE activity ADD COLUMN actor_role TEXT');
+  // Nipa huts became day-tour only and rooms overnight only (the owner can change it per unit).
+  if (!columnsOf('cottages').includes('stay_options')) {
+    conn.exec("ALTER TABLE cottages ADD COLUMN stay_options TEXT NOT NULL DEFAULT 'both'");
+    conn.exec("UPDATE cottages SET stay_options = CASE type WHEN 'room' THEN 'overnight' ELSE 'day' END");
+  }
   if (!columnsOf('payments').includes('payer_account')) conn.exec('ALTER TABLE payments ADD COLUMN payer_account TEXT');
   if (!columnsOf('bookings').includes('addons_total')) conn.exec('ALTER TABLE bookings ADD COLUMN addons_total INTEGER NOT NULL DEFAULT 0');
 

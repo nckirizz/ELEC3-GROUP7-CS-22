@@ -143,12 +143,15 @@ async function seed({ reset = true } = {}) {
       ...makePeople(45, 'guest', 300, rand),
     ];
     for (const p of people) ids[p.role].push(insertUser.run(p.name, p.email, p.phone, sampleHash, p.role).lastInsertRowid);
+    // Guests from the older history (most guests visit only once or twice a year).
+    const pastGuests = makePeople(300, 'guest', 1000, rand)
+      .map((p) => insertUser.run(p.name, p.email, p.phone, sampleHash, p.role).lastInsertRowid);
 
     const insertCottage = db.prepare(
-      'INSERT INTO cottages (code, name, category, unit_no, type, capacity, day_rate, overnight_rate, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO cottages (code, name, category, unit_no, type, capacity, day_rate, overnight_rate, description, stay_options) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     );
     const cottages = COTTAGES.map((c) => {
-      const id = insertCottage.run(c.code, c.name, c.category, c.unitNo, c.type, c.capacity, c.day_rate, c.overnight_rate, c.description).lastInsertRowid;
+      const id = insertCottage.run(c.code, c.name, c.category, c.unitNo, c.type, c.capacity, c.day_rate, c.overnight_rate, c.description, c.type === 'room' ? 'overnight' : 'day').lastInsertRowid;
       return { ...c, id };
     });
 
@@ -180,14 +183,29 @@ async function seed({ reset = true } = {}) {
       paymentCount += 1;
     }
 
+    const historyStart = `${Number(today.slice(0, 4)) - 1}-01-01`;
+    const recentFrom = addDays(today, -45);
+    /** Days until the next booking of the same unit: short in busy months, long in the rainy season. */
+    function gapAfter(date) {
+      if (date >= recentFrom) return 1 + Math.floor(rand() * 4);
+      const month = Number(date.slice(5, 7));
+      if ([3, 4, 5].includes(month)) return 1 + Math.floor(rand() * 4); // summer
+      if (month === 12) return 2 + Math.floor(rand() * 5); // Christmas season
+      if ([7, 8, 9].includes(month)) return 9 + Math.floor(rand() * 10); // rainy season
+      return 5 + Math.floor(rand() * 7);
+    }
+
     for (const cottage of cottages) {
       // Walk through the calendar for each cottage, leaving gaps, so no bookings overlap.
-      let cursor = addDays(today, -45 + Math.floor(rand() * 4));
+      // History starts on Jan 1 of last year, so the reports can show income
+      // per month and per year. Older months are quieter, except for summer
+      // (March to May) and December, the busy beach seasons.
+      let cursor = addDays(historyStart, 2 + Math.floor(rand() * 6));
       const isFeatured = cottage.code === 'KPM-01' || cottage.code === 'SPM-01';
       if (isFeatured) cursor = addDays(today, -6);
       while (cursor < addDays(today, 30)) {
-        // Rooms are overnight only; about a third of nipa-hut bookings are day tours.
-        const stayType = cottage.type !== 'room' && rand() < 0.35 ? 'day' : 'overnight';
+        // Nipa huts are day tours, rooms are overnight stays.
+        const stayType = cottage.type === 'room' ? 'overnight' : 'day';
         const length = stayType === 'day' ? 1 : 1 + Math.floor(rand() * 3);
         let checkIn = cursor;
         // Featured cottages get a confirmed arrival today for the check-in demo.
@@ -205,11 +223,12 @@ async function seed({ reset = true } = {}) {
         const addonsTotal = extras.reduce((sum, e) => sum + e.quantity * e.addon.price, 0);
         const total = quote.total + addonsTotal;
         const down = Booking.computeDownPayment(total);
-        const guestId = pick(ids.guest);
+        const guestId = checkIn < recentFrom ? pick(pastGuests) : pick(ids.guest);
         const staffId = pick(ids.staff.slice(0, 8));
         // A booking is always made before its stay and never in the future.
         let createdAt = addDays(checkIn, -(3 + Math.floor(rand() * 20)));
         if (createdAt > today) createdAt = addDays(today, -Math.floor(rand() * 14));
+        if (createdAt < historyStart) createdAt = historyStart; // the sample history starts here
 
         let status;
         let paid = 0;
@@ -245,7 +264,7 @@ async function seed({ reset = true } = {}) {
             addPayment(res.lastInsertRowid, paid - down, 'balance', later > today ? downDay : later, staffId);
           }
         }
-        cursor = addDays(checkOut, 1 + Math.floor(rand() * 4));
+        cursor = addDays(checkOut, gapAfter(checkOut));
       }
     }
 

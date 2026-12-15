@@ -257,7 +257,7 @@ describe('availability and bookings', () => {
 
   test('availability tells which numbered unit is booked', async () => {
     const owner = await loginAs(base, 'owner');
-    const base8 = { category: 'Kubo Pamilya', type: 'cottage', capacity: 8, dayRate: 800, overnightRate: 1800 };
+    const base8 = { category: 'Kubo Pamilya', type: 'cottage', capacity: 8, dayRate: 800, overnightRate: 1800, stayOptions: 'both' };
     const no1 = (await owner.post('/api/cottages', { ...base8, code: 'KPM-01', name: 'Kubo Pamilya No. 1', unitNo: 1 })).body.cottage;
     await owner.post('/api/cottages', { ...base8, code: 'KPM-02', name: 'Kubo Pamilya No. 2', unitNo: 2 });
     const stay = weekdayStay();
@@ -454,6 +454,30 @@ describe('online payment (Xendit, mocked)', () => {
     assert.equal(after.body.booking.status, 'confirmed');
     assert.equal(after.body.booking.amountPaid, 1080);
   });
+
+  test('webhook and the return page at the same moment count the payment once', async () => {
+    process.env.XENDIT_WEBHOOK_TOKEN = 'right-token';
+    mock.method(xenditService, 'isEnabled', () => true);
+    mock.method(xenditService, 'createInvoice', async () => ({ id: 'inv_77', invoice_url: 'https://checkout-staging.xendit.co/inv_77' }));
+    mock.method(xenditService, 'getInvoice', async () => ({ id: 'inv_77', status: 'PAID', payment_channel: 'GCASH' }));
+
+    const guest = await loginAs(base, 'guest');
+    const { body } = await guestBooks(guest);
+    const start = await guest.post(`/api/bookings/${body.booking.id}/pay-online`, {});
+    const webhook = fetch(`${base}/api/payments/xendit/webhook`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-callback-token': 'right-token' }, body: JSON.stringify({ id: 'inv_77' }),
+    });
+    const [hook, back] = await Promise.all([webhook, guest.post(`/api/payments/online/${start.body.paymentId}/verify`, {})]);
+    assert.equal(hook.status, 200);
+    assert.equal(back.body.payment.status, 'paid');
+    assert.equal(back.body.payment.method, 'gcash');
+    const after = await guest.get(`/api/bookings/${body.booking.id}`);
+    assert.equal(after.body.booking.amountPaid, 1080); // not 2160
+
+    // Another guest cannot check this payment
+    const other = await loginAs(base, 'guest2');
+    assert.equal((await other.post(`/api/payments/online/${start.body.paymentId}/verify`, {})).status, 403);
+  });
 });
 
 describe('reports, users and external API routes', () => {
@@ -490,7 +514,42 @@ describe('reports, users and external API routes', () => {
     const res = await owner.get('/api/reports/income.csv');
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type'), /text\/csv/);
-    assert.match(res.text.split('\n')[0], /^Paid on,Booking,Guest/);
+    assert.match(res.text.split('\n')[0], /^Date paid,Time,Booking,Guest,Unit/);
+  });
+
+  test('income per month and year; CSV and Excel downloads show readable data', async () => {
+    process.env.EXPORT_DIR = os.tmpdir();
+    const guest = await loginAs(base, 'guest');
+    const { body } = await guestBooks(guest);
+    const staff = await loginAs(base, 'staff');
+    const paid = await staff.post(`/api/bookings/${body.booking.id}/payments`, { amount: body.booking.downPaymentRequired, method: 'cash' });
+    assert.equal(paid.status, 201);
+    const today = todayInManila();
+    const amount = body.booking.downPaymentRequired;
+
+    const owner = await loginAs(base, 'owner');
+    const monthly = await owner.get(`/api/reports/monthly?year=${today.slice(0, 4)}`);
+    assert.equal(monthly.status, 200);
+    assert.equal(monthly.body.months.length, 12);
+    assert.equal(monthly.body.total, amount);
+    assert.equal(monthly.body.thisMonth, amount);
+    assert.equal(monthly.body.months[Number(today.slice(5, 7)) - 1].byMethod.cash, amount);
+    assert.ok(monthly.body.years.some((y) => y.year === Number(today.slice(0, 4)) && y.total === amount));
+    assert.equal((await owner.get('/api/reports/monthly?year=abc')).status, 400);
+    assert.equal((await staff.get('/api/reports/monthly')).status, 403);
+
+    const csv = await owner.get(`/api/reports/income.csv?from=${today}&to=${today}`);
+    const line = csv.text.split('\r\n')[1];
+    assert.match(line, /^"[A-Z][a-z]{2} \d{1,2}, \d{4}",\d{1,2}:\d{2} [AP]M,KS-/); // "Dec 13, 2026",9:30 AM,KS-...
+    assert.match(line, /,Down payment \(30%\),Cash,Front desk,/);
+    assert.ok(line.endsWith(`,${amount.toFixed(2)}`));
+
+    const xlsx = await fetch(`${base}/api/reports/income.xlsx?from=${today}&to=${today}`, { headers: { cookie: owner.cookie } });
+    assert.equal(xlsx.status, 200);
+    assert.match(xlsx.headers.get('content-type'), /spreadsheetml/);
+    assert.match(xlsx.headers.get('content-disposition'), /KuboStay-income_.*\.xlsx/);
+    const bytes = Buffer.from(await xlsx.arrayBuffer());
+    assert.equal(bytes.subarray(0, 2).toString(), 'PK'); // an .xlsx is a ZIP file
   });
 
   test('staff can add guest accounts but not staff accounts', async () => {
