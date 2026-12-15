@@ -54,7 +54,8 @@ function readNumber(value, label) {
 function account(wallet) {
   const upper = wallet.toUpperCase();
   const name = setting(`${wallet}_name`) ?? process.env[`${upper}_NAME`] ?? '';
-  const number = setting(`${wallet}_number`) ?? process.env[`${upper}_NUMBER`] ?? '';
+  let number = setting(`${wallet}_number`) ?? process.env[`${upper}_NUMBER`] ?? '';
+  try { number = readNumber(number, WALLETS[wallet]); } catch { /* keep it as typed */ }
   const hasQr = Boolean(setting(`${wallet}_qr`)) || Boolean(qrFile(wallet));
   const version = (setting(`${wallet}_qr_version`) || '1');
   return {
